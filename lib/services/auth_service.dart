@@ -1,49 +1,78 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:pharmadex/models/user_model.dart';
+import 'package:pharmadex/services/user_service.dart';
 
 class AuthService {
-  // Instance Firebase Authentication untuk proses login/logout
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  AuthService({
+    FirebaseAuth? auth,
+    GoogleSignIn? googleSignIn,
+    UserService? userService,
+  }) : _authOverride = auth,
+       _googleSignInOverride = googleSignIn,
+       _userService = userService ?? UserService();
 
-  // Instance Google Sign-In untuk autentikasi akun Google
-  final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
+  final FirebaseAuth? _authOverride;
+  final GoogleSignIn? _googleSignInOverride;
+  final UserService _userService;
+  bool _initialized = false;
 
-  // Fungsi login menggunakan akun Google
+  FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
+  GoogleSignIn get _googleSignIn =>
+      _googleSignInOverride ?? GoogleSignIn.instance;
+
   Future<User?> loginWithGoogle() async {
     try {
-      // Menyiapkan Google Sign-In sebelum digunakan
-      await _googleSignIn.initialize();
-
-      // Membuka proses login/pemilihan akun Google
+      if (!_initialized) {
+        await _googleSignIn.initialize();
+        _initialized = true;
+      }
       final googleAccount = await _googleSignIn.authenticate();
-
-      // Mengambil data autentikasi dari akun Google
       final googleAuth = googleAccount.authentication;
-
-      // Membuat credential Firebase dari token Google
       final credential = GoogleAuthProvider.credential(
         idToken: googleAuth.idToken,
       );
 
-      // Login ke Firebase menggunakan credential Google
       final userCredential = await _auth.signInWithCredential(credential);
-
-      // Mengembalikan data user jika login berhasil
-      return userCredential.user;
+      final user = userCredential.user;
+      if (user != null) {
+        await ensureUserProfile(user);
+      }
+      return user;
     } on FirebaseAuthException catch (e) {
-      // Menangani error yang berasal dari Firebase Authentication
-      print('Firebase Auth Error: ${e.message}');
+      debugPrint('Firebase Auth Error: ${e.message}');
       return null;
     } catch (e) {
-      // Menangani error lain atau login yang dibatalkan
-      print('Login dibatalkan atau terjadi kesalahan: $e');
+      debugPrint('Login dibatalkan atau terjadi kesalahan: $e');
       return null;
     }
   }
 
-  // Fungsi untuk logout dari Google dan Firebase
+  /// Membuat dokumen profil di `users/{uid}` jika pengguna baru pertama masuk.
+  Future<void> ensureUserProfile(User user) async {
+    final existing = await _userService.getUser(user.uid);
+    if (existing != null) return;
+
+    await _userService.createUser(
+      UserModel(
+        uid: user.uid,
+        name: (user.displayName?.trim().isNotEmpty ?? false)
+            ? user.displayName!.trim()
+            : 'Pengguna Baru',
+        role: 'guest',
+        hasAdmin: false,
+        contact: user.email ?? '',
+      ),
+    );
+  }
+
   Future<void> logout() async {
-    await _googleSignIn.disconnect();
+    try {
+      await _googleSignIn.signOut();
+    } catch (e) {
+      debugPrint('Google signOut dilewati: $e');
+    }
     await _auth.signOut();
   }
 }

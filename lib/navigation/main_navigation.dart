@@ -1,13 +1,29 @@
 import 'package:flutter/material.dart';
-
+import 'package:pharmadex/models/user_model.dart';
 import 'package:pharmadex/screens/home_page.dart';
-import 'package:pharmadex/screens/search_page.dart';
+import 'package:pharmadex/screens/manager_page.dart';
 import 'package:pharmadex/screens/profile_page.dart';
-import 'package:pharmadex/screens/task_list_page.dart';
+import 'package:pharmadex/screens/report_page.dart';
+import 'package:pharmadex/screens/stock_management_page.dart';
+import 'package:pharmadex/screens/supplier_page.dart';
+import 'package:pharmadex/services/auth_service.dart';
 import 'package:pharmadex/services/notification_service.dart';
 
 class MainNavigation extends StatefulWidget {
-  const MainNavigation({super.key});
+  const MainNavigation({
+    super.key,
+    required this.currentUser,
+    this.photoUrl,
+    this.authService,
+    this.pagesOverride,
+    this.requestNotificationPermission = true,
+  });
+
+  final UserModel currentUser;
+  final String? photoUrl;
+  final AuthService? authService;
+  final List<Widget>? pagesOverride;
+  final bool requestNotificationPermission;
 
   @override
   State<MainNavigation> createState() => _MainNavigationState();
@@ -15,32 +31,149 @@ class MainNavigation extends StatefulWidget {
 
 class _MainNavigationState extends State<MainNavigation> {
   int _selectedIndex = 0;
+  late final AuthService _authService = widget.authService ?? AuthService();
 
-  final List<Widget> _pages = [HomePage(), SearchPage(), TaskListPage(), ProfilePage()];
-  
+  static const _titles = <String>[
+    'Beranda',
+    'Manajemen Stok',
+    'Pemasok',
+    'Laporan',
+    'Panel Manajer',
+  ];
+
   @override
   void initState() {
     super.initState();
-    NotificationService.requestPermission();
+    if (widget.requestNotificationPermission) {
+      NotificationService.requestPermission();
+    }
+  }
+
+  void _openSettings() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ProfilePage(currentUser: widget.currentUser, photoUrl: widget.photoUrl),
+      ),
+    );
+  }
+
+  Widget _buildProfileAvatar(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final url = widget.photoUrl;
+    final hasPhoto = url != null && url.trim().isNotEmpty;
+
+    return PopupMenuButton<String>(
+      tooltip: 'Menu Akun',
+      offset: const Offset(0, 48),
+      onSelected: (value) async {
+        if (value == 'logout') {
+          await _authService.logout();
+        }
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem<String>(
+          enabled: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                widget.currentUser.name.isEmpty
+                    ? 'Pengguna'
+                    : widget.currentUser.name,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              Text(
+                widget.currentUser.roleLabel,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+        const PopupMenuDivider(),
+        const PopupMenuItem<String>(
+          value: 'logout',
+          child: Row(
+            children: [
+              Icon(Icons.logout, size: 20),
+              SizedBox(width: 10),
+              Text('Keluar'),
+            ],
+          ),
+        ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: CircleAvatar(
+          backgroundColor: colorScheme.primaryContainer,
+          foregroundImage: hasPhoto ? NetworkImage(url) : null,
+          child: Icon(Icons.person, color: colorScheme.primary, size: 20),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final isManager = widget.currentUser.isManager;
+    final pages =
+        widget.pagesOverride ??
+        <Widget>[
+          HomePage(currentUser: widget.currentUser),
+          StockManagementPage(currentUser: widget.currentUser),
+          SupplierPage(currentUser: widget.currentUser),
+          ReportPage(currentUser: widget.currentUser),
+          if (isManager) ManagerPage(currentUser: widget.currentUser),
+        ];
+
+    final safeIndex = _selectedIndex.clamp(0, pages.length - 1);
+
     return Scaffold(
-      body: IndexedStack(index: _selectedIndex, children: _pages),
-      bottomNavigationBar: BottomNavigationBar(
-        backgroundColor: Color.fromARGB(0, 0, 0, 0),
-        currentIndex: _selectedIndex,
-        onTap: (index) {
-          setState(() {
-            _selectedIndex = index;
-          });
+      appBar: AppBar(
+        leading: _buildProfileAvatar(context),
+        title: Text(_titles[safeIndex]),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'Pengaturan',
+            onPressed: _openSettings,
+          ),
+        ],
+      ),
+      body: IndexedStack(index: safeIndex, children: pages),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: safeIndex,
+        onDestinationSelected: (index) {
+          setState(() => _selectedIndex = index);
         },
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Beranda'),
-          BottomNavigationBarItem(icon: Icon(Icons.search), label: 'Search'),
-          BottomNavigationBarItem(icon: Icon(Icons.list), label: 'List'),
-          BottomNavigationBarItem(icon: Icon(Icons.person), label: 'Profil'),
+        destinations: [
+          const NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Beranda',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.inventory_2_outlined),
+            selectedIcon: Icon(Icons.inventory_2),
+            label: 'Stok',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.local_shipping_outlined),
+            selectedIcon: Icon(Icons.local_shipping),
+            label: 'Pemasok',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.description_outlined),
+            selectedIcon: Icon(Icons.description),
+            label: 'Laporan',
+          ),
+          if (isManager)
+            const NavigationDestination(
+              icon: Icon(Icons.admin_panel_settings_outlined),
+              selectedIcon: Icon(Icons.admin_panel_settings),
+              label: 'Manajer',
+            ),
         ],
       ),
     );
