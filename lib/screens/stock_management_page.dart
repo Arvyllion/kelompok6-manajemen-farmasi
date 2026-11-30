@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:pharmadex/models/batch_model.dart';
+import 'package:pharmadex/models/global_config_model.dart';
 import 'package:pharmadex/models/item_model.dart';
 import 'package:pharmadex/models/user_model.dart';
 import 'package:pharmadex/screens/detail_page.dart';
 import 'package:pharmadex/services/batch_service.dart';
+import 'package:pharmadex/services/config_service.dart';
 import 'package:pharmadex/services/item_service.dart';
 
 /// Manajemen Stok – top-right of rough_sketches.png
@@ -21,106 +23,133 @@ class StockManagementPage extends StatefulWidget {
 class _StockManagementPageState extends State<StockManagementPage> {
   final _itemService = ItemService();
   final _batchService = BatchService();
+  final _configService = ConfigService();
 
   String _query = '';
   _StockFilter _filter = _StockFilter.all;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        // ── Search bar ─────────────────────────────────────────────────
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  decoration: const InputDecoration(
-                    hintText: 'Cari nama atau kemasan obat...',
-                    prefixIcon: Icon(Icons.search, size: 20),
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  ),
-                  onChanged: (v) => setState(() => _query = v.trim()),
+    return StreamBuilder<GlobalConfigModel>(
+      stream: _configService.watchConfig(),
+      builder: (context, configSnap) {
+        final isBlindCount = configSnap.data?.isBlindCountActive ?? false;
+        final hideCounts = isBlindCount && !widget.currentUser.isManager;
+
+        return Column(
+          children: [
+            if (isBlindCount)
+              MaterialBanner(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
                 ),
+                content: Text(
+                  widget.currentUser.isManager
+                      ? 'Mode hitung buta aktif untuk karyawan.'
+                      : 'Mode hitung buta: jumlah stok disembunyikan.',
+                  style: const TextStyle(fontSize: 13),
+                ),
+                leading: const Icon(Icons.visibility_off, size: 20),
+                actions: const [SizedBox.shrink()],
               ),
-            ],
-          ),
-        ),
 
-        // ── Filter chips ───────────────────────────────────────────────
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-          child: Row(
-            children: _StockFilter.values.map((f) {
-              final selected = _filter == f;
-              return Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: FilterChip(
-                  label: Text(f.label),
-                  selected: selected,
-                  onSelected: (_) => setState(() => _filter = f),
-                  avatar: Icon(f.icon, size: 14),
-                  visualDensity: VisualDensity.compact,
+            // ── Search bar ───────────────────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+              child: TextField(
+                decoration: const InputDecoration(
+                  hintText: 'Cari nama atau kemasan obat...',
+                  prefixIcon: Icon(Icons.search, size: 20),
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
                 ),
-              );
-            }).toList(),
-          ),
-        ),
+                onChanged: (v) => setState(() => _query = v.trim()),
+              ),
+            ),
 
-        // ── Item list ──────────────────────────────────────────────────
-        Expanded(
-          child: StreamBuilder<List<ItemModel>>(
-            stream: _itemService.watchItems(),
-            builder: (context, snap) {
-              if (snap.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (snap.hasError) {
-                return Center(child: Text('Terjadi kesalahan: ${snap.error}'));
-              }
+            // ── Filter chips ─────────────────────────────────────────────
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: Row(
+                children: _StockFilter.values.map((f) {
+                  final selected = _filter == f;
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilterChip(
+                      label: Text(f.label),
+                      selected: selected,
+                      onSelected: (_) => setState(() => _filter = f),
+                      avatar: Icon(f.icon, size: 14),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
 
-              final keyword = _query.toLowerCase();
-              final items = (snap.data ?? []).where((item) {
-                if (keyword.isNotEmpty &&
-                    !item.name.toLowerCase().contains(keyword) &&
-                    !item.package.toLowerCase().contains(keyword)) {
-                  return false;
-                }
-                return true;
-              }).toList();
+            // ── Item list ────────────────────────────────────────────────
+            Expanded(
+              child: StreamBuilder<List<ItemModel>>(
+                stream: _itemService.watchItems(),
+                builder: (context, snap) {
+                  if (snap.connectionState == ConnectionState.waiting) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (snap.hasError) {
+                    return Center(
+                      child: Text('Terjadi kesalahan: ${snap.error}'),
+                    );
+                  }
 
-              if (items.isEmpty) {
-                return const Center(child: Text('Tidak ada obat yang sesuai.'));
-              }
+                  final keyword = _query.toLowerCase();
+                  final items = (snap.data ?? []).where((item) {
+                    if (keyword.isNotEmpty &&
+                        !item.name.toLowerCase().contains(keyword) &&
+                        !item.package.toLowerCase().contains(keyword)) {
+                      return false;
+                    }
+                    return true;
+                  }).toList();
 
-              return ListView.separated(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                itemCount: items.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 6),
-                itemBuilder: (context, index) => _StockItemTile(
-                  item: items[index],
-                  batchService: _batchService,
-                  filter: _filter,
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => DetailPage(
-                        item: items[index],
-                        currentUser: widget.currentUser,
+                  if (items.isEmpty) {
+                    return const Center(
+                      child: Text('Tidak ada obat yang sesuai.'),
+                    );
+                  }
+
+                  return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
+                    itemBuilder: (context, index) => _StockItemTile(
+                      item: items[index],
+                      batchService: _batchService,
+                      filter: _filter,
+                      hideCounts: hideCounts,
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => DetailPage(
+                            item: items[index],
+                            currentUser: widget.currentUser,
+                            isBlindCountActive: isBlindCount,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -141,12 +170,14 @@ class _StockItemTile extends StatelessWidget {
     required this.item,
     required this.batchService,
     required this.filter,
+    required this.hideCounts,
     required this.onTap,
   });
 
   final ItemModel item;
   final BatchService batchService;
   final _StockFilter filter;
+  final bool hideCounts;
   final VoidCallback onTap;
 
   @override
@@ -213,9 +244,7 @@ class _StockItemTile extends StatelessWidget {
                       children: [
                         Text(
                           item.name.isEmpty ? '(Tanpa Nama)' : item.name,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleSmall
+                          style: Theme.of(context).textTheme.titleSmall
                               ?.copyWith(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 2),
@@ -227,15 +256,13 @@ class _StockItemTile extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             'Exp. terdekat: ${DateFormat('dd/MM/yyyy').format(batches.first.expiryDate)}',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
+                            style: Theme.of(context).textTheme.bodySmall
                                 ?.copyWith(
                                   color: hasExpired
                                       ? Colors.red
                                       : hasNear
-                                          ? Colors.orange
-                                          : colorScheme.onSurfaceVariant,
+                                      ? Colors.orange
+                                      : colorScheme.onSurfaceVariant,
                                 ),
                           ),
                         ],
@@ -248,11 +275,11 @@ class _StockItemTile extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '$total',
+                        hideCounts ? '•••' : '$total',
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: accent ?? colorScheme.primary,
-                            ),
+                          fontWeight: FontWeight.bold,
+                          color: accent ?? colorScheme.primary,
+                        ),
                       ),
                       Text(
                         item.unit.isEmpty ? 'unit' : item.unit,

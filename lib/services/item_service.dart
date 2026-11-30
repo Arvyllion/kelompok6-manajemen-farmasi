@@ -13,6 +13,9 @@ class ItemService {
     (snapshot) => snapshot.docs.map(ItemModel.fromFirestore).toList(),
   );
 
+  Stream<ItemModel?> watchItem(String itemId) => _items.doc(itemId).snapshots()
+      .map((doc) => doc.exists ? ItemModel.fromFirestore(doc) : null);
+
   Future<ItemModel?> getItem(String itemId) async {
     final doc = await _items.doc(itemId).get();
     return doc.exists ? ItemModel.fromFirestore(doc) : null;

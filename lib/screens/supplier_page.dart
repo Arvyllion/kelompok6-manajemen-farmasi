@@ -9,6 +9,32 @@ class SupplierPage extends StatelessWidget {
   final UserModel currentUser;
   final _supplierService = SupplierService();
 
+  void _showSupplierDetail(BuildContext context, SupplierModel s) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.name.isEmpty ? '(Tanpa Nama)' : s.name),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Jenis: ${s.type.isEmpty ? '-' : s.type}'),
+            const SizedBox(height: 6),
+            Text('Lokasi: ${s.location.isEmpty ? '-' : s.location}'),
+            const SizedBox(height: 6),
+            Text('Deskripsi: ${s.desc.isEmpty ? '-' : s.desc}'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Tutup'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -16,7 +42,8 @@ class SupplierPage extends StatelessWidget {
     return StreamBuilder<List<SupplierModel>>(
       stream: _supplierService.watchSuppliers(),
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            !snapshot.hasData) {
           return const Center(child: CircularProgressIndicator());
         }
         if (snapshot.hasError) {
@@ -31,8 +58,11 @@ class SupplierPage extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.local_shipping_outlined,
-                    size: 64, color: colorScheme.onSurfaceVariant),
+                Icon(
+                  Icons.local_shipping_outlined,
+                  size: 64,
+                  color: colorScheme.onSurfaceVariant,
+                ),
                 const SizedBox(height: 12),
                 Text(
                   'Belum ada data pemasok terdaftar.',
@@ -51,6 +81,7 @@ class SupplierPage extends StatelessWidget {
             final s = suppliers[index];
             return Card(
               child: ListTile(
+                onTap: () => _showSupplierDetail(context, s),
                 leading: CircleAvatar(
                   backgroundColor: colorScheme.primaryContainer,
                   child: Icon(
@@ -67,14 +98,15 @@ class SupplierPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (s.type.isNotEmpty)
-                      Text(s.type,
-                          style: const TextStyle(fontSize: 12)),
+                      Text(s.type, style: const TextStyle(fontSize: 12)),
                     if (s.location.isNotEmpty)
                       Row(
                         children: [
-                          Icon(Icons.location_on_outlined,
-                              size: 12,
-                              color: colorScheme.onSurfaceVariant),
+                          Icon(
+                            Icons.location_on_outlined,
+                            size: 12,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                           const SizedBox(width: 2),
                           Flexible(
                             child: Text(

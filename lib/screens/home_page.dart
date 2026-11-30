@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:pharmadex/models/batch_model.dart';
 import 'package:pharmadex/models/global_config_model.dart';
 import 'package:pharmadex/models/item_model.dart';
@@ -7,7 +10,6 @@ import 'package:pharmadex/screens/detail_page.dart';
 import 'package:pharmadex/services/batch_service.dart';
 import 'package:pharmadex/services/config_service.dart';
 import 'package:pharmadex/services/item_service.dart';
-import 'package:intl/intl.dart';
 
 /// Dashboard/Home – Row 1 Col 3 of rough_sketches.png
 /// Layout: 3 stat summary chips, blind-count banner, search toggle, item list
@@ -54,7 +56,7 @@ class _HomePageState extends State<HomePage> {
                 actions: const [SizedBox.shrink()],
               ),
 
-            // ── 3-stat summary row ───────────────────────────────────────
+            // ── 3-stat summary row (realtime) ────────────────────────────
             _SummaryRow(
               itemService: _itemService,
               batchService: _batchService,
@@ -79,8 +81,10 @@ class _HomePageState extends State<HomePage> {
                           hintText: 'Cari nama obat...',
                           isDense: true,
                           border: OutlineInputBorder(),
-                          contentPadding:
-                              EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
                         ),
                         onChanged: (v) => setState(() => _query = v.trim()),
                       ),
@@ -161,9 +165,9 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-// ─────────────────────── Summary Row ────────────────────────────────────────
+// ─────────────────────── Realtime Summary Row ───────────────────────────────
 
-class _SummaryRow extends StatelessWidget {
+class _SummaryRow extends StatefulWidget {
   const _SummaryRow({
     required this.itemService,
     required this.batchService,
@@ -175,57 +179,68 @@ class _SummaryRow extends StatelessWidget {
   final bool hideCounts;
 
   @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<List<ItemModel>>(
-      stream: itemService.watchItems(),
-      builder: (context, snapshot) {
-        final items = snapshot.data ?? [];
+  State<_SummaryRow> createState() => _SummaryRowState();
+}
 
-        return FutureBuilder<_StockSummary>(
-          future: _computeSummary(items),
-          builder: (context, sumSnap) {
-            final s = sumSnap.data ?? _StockSummary(0, 0, 0);
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-              child: Row(
-                children: [
-                  _StatChip(
-                    label: 'Total Jenis',
-                    value: hideCounts ? '•••' : '${items.length}',
-                    icon: Icons.medication,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  _StatChip(
-                    label: 'Hampir Exp.',
-                    value: hideCounts ? '•••' : '${s.nearExpiry}',
-                    icon: Icons.warning_amber_rounded,
-                    color: Colors.orange,
-                  ),
-                  const SizedBox(width: 8),
-                  _StatChip(
-                    label: 'Kedaluwarsa',
-                    value: hideCounts ? '•••' : '${s.expired}',
-                    icon: Icons.dangerous_outlined,
-                    color: Colors.red,
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
+class _SummaryRowState extends State<_SummaryRow> {
+  StreamSubscription<List<ItemModel>>? _itemsSub;
+  final Map<String, StreamSubscription<List<BatchModel>>> _batchSubs = {};
+  final Map<String, List<BatchModel>> _batchesByItem = {};
+  int _totalItems = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _itemsSub = widget.itemService.watchItems().listen(_onItemsChanged);
   }
 
-  Future<_StockSummary> _computeSummary(List<ItemModel> items) async {
+  void _onItemsChanged(List<ItemModel> items) {
+    final activeIds = items.map((i) => i.id).toSet();
+
+    // Cancel subscriptions for removed items
+    final removedIds = _batchSubs.keys
+        .where((id) => !activeIds.contains(id))
+        .toList();
+    for (final id in removedIds) {
+      _batchSubs.remove(id)?.cancel();
+      _batchesByItem.remove(id);
+    }
+
+    // Subscribe to newly added items
+    for (final item in items) {
+      if (_batchSubs.containsKey(item.id)) continue;
+      _batchSubs[item.id] = widget.batchService.watchBatches(item.id).listen((
+        batches,
+      ) {
+        if (!mounted) return;
+        setState(() {
+          _batchesByItem[item.id] = batches;
+        });
+      });
+    }
+
+    if (mounted) {
+      setState(() => _totalItems = items.length);
+    }
+  }
+
+  @override
+  void dispose() {
+    _itemsSub?.cancel();
+    for (final sub in _batchSubs.values) {
+      sub.cancel();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     int nearExpiry = 0;
     int expired = 0;
     final now = DateTime.now();
     final soon = now.add(const Duration(days: 30));
 
-    for (final item in items) {
-      final batches = await batchService.watchBatches(item.id).first;
+    for (final batches in _batchesByItem.values) {
       for (final b in batches) {
         if (b.expiryDate.isBefore(now)) {
           expired++;
@@ -234,15 +249,35 @@ class _SummaryRow extends StatelessWidget {
         }
       }
     }
-    return _StockSummary(items.length, nearExpiry, expired);
-  }
-}
 
-class _StockSummary {
-  _StockSummary(this.total, this.nearExpiry, this.expired);
-  final int total;
-  final int nearExpiry;
-  final int expired;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: Row(
+        children: [
+          _StatChip(
+            label: 'Total Jenis',
+            value: widget.hideCounts ? '•••' : '$_totalItems',
+            icon: Icons.medication,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          const SizedBox(width: 8),
+          _StatChip(
+            label: 'Hampir Exp.',
+            value: widget.hideCounts ? '•••' : '$nearExpiry',
+            icon: Icons.warning_amber_rounded,
+            color: Colors.orange,
+          ),
+          const SizedBox(width: 8),
+          _StatChip(
+            label: 'Kedaluwarsa',
+            value: widget.hideCounts ? '•••' : '$expired',
+            icon: Icons.dangerous_outlined,
+            color: Colors.red,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _StatChip extends StatelessWidget {
@@ -311,6 +346,7 @@ class _ItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final unitLabel = item.unit.isEmpty ? 'unit' : item.unit;
 
     return Card(
       child: InkWell(
@@ -318,129 +354,105 @@ class _ItemCard extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            children: [
-              CircleAvatar(
-                backgroundColor: colorScheme.primaryContainer,
-                child: Icon(
-                  Icons.medication,
-                  color: colorScheme.primary,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: StreamBuilder<List<BatchModel>>(
-                  stream: batchService.watchBatches(item.id),
-                  builder: (context, snap) {
-                    final batches = snap.data ?? [];
-                    final now = DateTime.now();
-                    final nearestExpiry = batches.isNotEmpty
-                        ? batches
-                            .reduce(
-                              (a, b) => a.expiryDate.isBefore(b.expiryDate)
-                                  ? a
-                                  : b,
-                            )
-                            .expiryDate
-                        : null;
+          child: StreamBuilder<List<BatchModel>>(
+            stream: batchService.watchBatches(item.id),
+            builder: (context, snap) {
+              final batches = snap.data ?? [];
+              final total = batches.fold<int>(0, (s, b) => s + b.count);
+              final now = DateTime.now();
+              final nearestExpiry = batches.isNotEmpty
+                  ? batches
+                        .reduce(
+                          (a, b) => a.expiryDate.isBefore(b.expiryDate) ? a : b,
+                        )
+                        .expiryDate
+                  : null;
 
-                    final isExpired =
-                        nearestExpiry != null &&
-                        nearestExpiry.isBefore(now);
-                    final isNear =
-                        nearestExpiry != null &&
-                        !isExpired &&
-                        nearestExpiry
-                            .isBefore(now.add(const Duration(days: 30)));
+              final isExpired =
+                  nearestExpiry != null && nearestExpiry.isBefore(now);
+              final isNear =
+                  nearestExpiry != null &&
+                  !isExpired &&
+                  nearestExpiry.isBefore(now.add(const Duration(days: 30)));
 
-                    return Column(
+              return Row(
+                children: [
+                  CircleAvatar(
+                    backgroundColor: colorScheme.primaryContainer,
+                    child: Icon(
+                      Icons.medication,
+                      color: colorScheme.primary,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           item.name.isEmpty ? '(Tanpa Nama)' : item.name,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleSmall
+                          style: Theme.of(context).textTheme.titleSmall
                               ?.copyWith(fontWeight: FontWeight.w600),
                         ),
                         const SizedBox(height: 2),
                         Row(
                           children: [
                             Text(
-                              item.package.isEmpty
-                                  ? item.unit
-                                  : item.package,
+                              item.package.isEmpty ? item.unit : item.package,
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                             if (nearestExpiry != null) ...[
                               const SizedBox(width: 6),
-                              const Text('•',
-                                  style: TextStyle(fontSize: 10)),
+                              const Text('•', style: TextStyle(fontSize: 10)),
                               const SizedBox(width: 6),
                               Text(
                                 'Exp: ${DateFormat('dd/MM/yyyy').format(nearestExpiry)}',
-                                style:
-                                    Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(
-                                          color: isExpired
-                                              ? Colors.red
-                                              : isNear
-                                                  ? Colors.orange
-                                                  : null,
-                                          fontWeight:
-                                              (isExpired || isNear)
-                                                  ? FontWeight.w600
-                                                  : null,
-                                        ),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: isExpired
+                                          ? Colors.red
+                                          : isNear
+                                          ? Colors.orange
+                                          : null,
+                                      fontWeight: (isExpired || isNear)
+                                          ? FontWeight.w600
+                                          : null,
+                                    ),
                               ),
                             ],
                           ],
                         ),
                       ],
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-              StreamBuilder<List<BatchModel>>(
-                stream: batchService.watchBatches(item.id),
-                builder: (context, snap) {
-                  final batches = snap.data ?? [];
-                  final total =
-                      batches.fold<int>(0, (s, b) => s + b.count);
-                  final unitLabel = item.unit.isEmpty ? 'unit' : item.unit;
-                  return Column(
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
                         hideCounts ? '•••' : '$total',
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleSmall
-                            ?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.primary,
-                            ),
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: colorScheme.primary,
+                        ),
                       ),
                       Text(
-                        hideCounts ? unitLabel : unitLabel,
+                        unitLabel,
                         style: Theme.of(context).textTheme.labelSmall,
                       ),
                     ],
-                  );
-                },
-              ),
-              const SizedBox(width: 4),
-              Icon(
-                Icons.chevron_right,
-                color: colorScheme.onSurfaceVariant,
-                size: 20,
-              ),
-            ],
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.chevron_right,
+                    color: colorScheme.onSurfaceVariant,
+                    size: 20,
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),

@@ -4,9 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:pharmadex/navigation/auth_wrapper.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key, this.delay = const Duration(seconds: 2)});
+  const SplashScreen({
+    super.key,
+    this.delay = const Duration(seconds: 2),
+    this.autoNavigate = true,
+  });
 
   final Duration delay;
+  final bool autoNavigate;
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -24,7 +29,9 @@ class _SplashScreenState extends State<SplashScreen>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     )..repeat();
-    _navigationTimer = Timer(widget.delay, _navigateNext);
+    if (widget.autoNavigate) {
+      _navigationTimer = Timer(widget.delay, _navigateNext);
+    }
   }
 
   @override

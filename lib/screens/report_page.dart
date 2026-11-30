@@ -1,15 +1,17 @@
+import 'dart:async';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:pharmadex/models/history_model.dart';
 import 'package:pharmadex/models/item_flow_model.dart';
+import 'package:pharmadex/models/supplier_model.dart';
 import 'package:pharmadex/models/user_model.dart';
 import 'package:pharmadex/services/history_service.dart';
-import 'package:pharmadex/models/history_model.dart';
 import 'package:pharmadex/services/supplier_service.dart';
-import 'package:pharmadex/models/supplier_model.dart';
 
 /// Laporan – bottom-left col 2 of rough_sketches.png
-/// Layout: date-range filter pill + sort, line chart (stock flow), pie chart (supplier)
+/// Realtime streams for stock flow history (per month in range) and suppliers.
 class ReportPage extends StatefulWidget {
   const ReportPage({super.key, required this.currentUser});
 
@@ -23,38 +25,111 @@ class _ReportPageState extends State<ReportPage> {
   final _historyService = HistoryService();
   final _supplierService = SupplierService();
 
-  // date range filter: last 3 months up to now
   DateTime _from = DateTime.now().subtract(const Duration(days: 90));
   DateTime _to = DateTime.now();
   _SortOrder _sortOrder = _SortOrder.descending;
 
+  final Map<String, StreamSubscription<List<HistoryModel>>> _flowSubs = {};
+  final Map<String, List<HistoryModel>> _flowsBySet = {};
+  bool _loading = true;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _resubscribeHistory();
+  }
+
+  @override
+  void dispose() {
+    for (final sub in _flowSubs.values) {
+      sub.cancel();
+    }
+    super.dispose();
+  }
+
   List<String> _buildSetIds(DateTime from, DateTime to) {
     final sets = <String>{};
     var cursor = DateTime(from.year, from.month, 1);
-    while (!cursor.isAfter(to)) {
+    final end = DateTime(to.year, to.month, 1);
+    while (!cursor.isAfter(end)) {
       sets.add(HistoryModel.monthlySetId(cursor));
       cursor = DateTime(cursor.year, cursor.month + 1, 1);
     }
     return sets.toList();
   }
 
-  Future<List<HistoryModel>> _loadHistory() async {
-    final setIds = _buildSetIds(_from, _to);
-    final results = <HistoryModel>[];
-    for (final id in setIds) {
-      results.addAll(await _historyService.getFlows(id));
+  void _resubscribeHistory() {
+    for (final sub in _flowSubs.values) {
+      sub.cancel();
     }
-    results.sort(
+    _flowSubs.clear();
+    _flowsBySet.clear();
+
+    final setIds = _buildSetIds(_from, _to);
+    if (setIds.isEmpty) {
+      setState(() {
+        _loading = false;
+        _error = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    final received = <String>{};
+    for (final setId in setIds) {
+      _flowSubs[setId] = _historyService.watchFlows(setId).listen(
+        (flows) {
+          if (!mounted) return;
+          received.add(setId);
+          setState(() {
+            _flowsBySet[setId] = flows;
+            if (received.length >= setIds.length) {
+              _loading = false;
+            }
+          });
+        },
+        onError: (Object err) {
+          if (!mounted) return;
+          setState(() {
+            _error = err;
+            _loading = false;
+          });
+        },
+      );
+    }
+  }
+
+  List<HistoryModel> _filteredSortedFlows() {
+    final fromStart = DateTime(_from.year, _from.month, _from.day);
+    final toEnd = DateTime(_to.year, _to.month, _to.day, 23, 59, 59, 999);
+
+    final all = <HistoryModel>[];
+    for (final list in _flowsBySet.values) {
+      for (final h in list) {
+        final d = h.flow.dateInitiated;
+        if (!d.isBefore(fromStart) && !d.isAfter(toEnd)) {
+          all.add(h);
+        }
+      }
+    }
+
+    all.sort(
       (a, b) => _sortOrder == _SortOrder.descending
           ? b.flow.dateInitiated.compareTo(a.flow.dateInitiated)
           : a.flow.dateInitiated.compareTo(b.flow.dateInitiated),
     );
-    return results;
+    return all;
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final flows = _filteredSortedFlows();
 
     return Column(
       children: [
@@ -79,10 +154,9 @@ class _ReportPageState extends State<ReportPage> {
                       initialDateRange: DateTimeRange(start: _from, end: _to),
                     );
                     if (range != null) {
-                      setState(() {
-                        _from = range.start;
-                        _to = range.end;
-                      });
+                      _from = range.start;
+                      _to = range.end;
+                      _resubscribeHistory();
                     }
                   },
                 ),
@@ -106,73 +180,61 @@ class _ReportPageState extends State<ReportPage> {
           ),
         ),
 
-        // ── Charts & data ──────────────────────────────────────────────
+        // ── Charts & data (realtime) ───────────────────────────────────
         Expanded(
-          child: FutureBuilder<List<HistoryModel>>(
-            future: _loadHistory(),
-            builder: (context, snap) {
-              if (snap.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator());
-              }
-              if (snap.hasError) {
-                return Center(
-                  child: Text('Gagal memuat laporan: ${snap.error}'),
-                );
-              }
+          child: _loading && flows.isEmpty
+              ? const Center(child: CircularProgressIndicator())
+              : _error != null
+              ? Center(child: Text('Gagal memuat laporan: $_error'))
+              : ListView(
+                  padding: const EdgeInsets.all(12),
+                  children: [
+                    // ── Line chart: Stock flow over time ─────────────────
+                    const _SectionHeader(title: 'Aliran Stok'),
+                    const SizedBox(height: 8),
+                    _StockFlowChart(flows: flows),
 
-              final flows = snap.data ?? [];
+                    const SizedBox(height: 20),
 
-              return ListView(
-                padding: const EdgeInsets.all(12),
-                children: [
-                  // ── Line chart: Stock flow over time ─────────────────
-                  _SectionHeader(title: 'Aliran Stok'),
-                  const SizedBox(height: 8),
-                  _StockFlowChart(flows: flows),
+                    // ── Pie chart: Supplier ranking (realtime) ───────────
+                    const _SectionHeader(title: 'Peringkat Pemasok'),
+                    const SizedBox(height: 8),
+                    StreamBuilder<List<SupplierModel>>(
+                      stream: _supplierService.watchSuppliers(),
+                      builder: (ctx, supSnap) {
+                        return _SupplierPieChart(
+                          flows: flows,
+                          suppliers: supSnap.data ?? [],
+                        );
+                      },
+                    ),
 
-                  const SizedBox(height: 20),
+                    const SizedBox(height: 20),
 
-                  // ── Pie chart: Supplier ranking ───────────────────────
-                  _SectionHeader(title: 'Peringkat Pemasok'),
-                  const SizedBox(height: 8),
-                  FutureBuilder<List<SupplierModel>>(
-                    future: _supplierService.watchSuppliers().first,
-                    builder: (ctx, supSnap) {
-                      return _SupplierPieChart(
-                        flows: flows,
-                        suppliers: supSnap.data ?? [],
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // ── Recent flow list ──────────────────────────────────
-                  _SectionHeader(title: 'Riwayat Transaksi'),
-                  const SizedBox(height: 8),
-                  if (flows.isEmpty)
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          children: [
-                            Icon(Icons.history,
+                    // ── Recent flow list ──────────────────────────────────
+                    const _SectionHeader(title: 'Riwayat Transaksi'),
+                    const SizedBox(height: 8),
+                    if (flows.isEmpty)
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.history,
                                 size: 40,
-                                color: colorScheme.onSurfaceVariant),
-                            const SizedBox(height: 8),
-                            const Text('Belum ada data riwayat.'),
-                          ],
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(height: 8),
+                              const Text('Belum ada data riwayat.'),
+                            ],
+                          ),
                         ),
-                      ),
-                    )
-                  else
-                    ...flows.take(50).map(
-                          (h) => _FlowTile(flow: h.flow),
-                        ),
-                ],
-              );
-            },
-          ),
+                      )
+                    else
+                      ...flows.take(50).map((h) => _FlowTile(flow: h.flow)),
+                  ],
+                ),
         ),
       ],
     );
@@ -187,12 +249,11 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-        title,
-        style: Theme.of(context)
-            .textTheme
-            .titleSmall
-            ?.copyWith(fontWeight: FontWeight.w600),
-      );
+    title,
+    style: Theme.of(
+      context,
+    ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+  );
 }
 
 // ─────────────────────── Stock Flow Line Chart ───────────────────────────────
@@ -205,7 +266,6 @@ class _StockFlowChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    // Aggregate daily incoming & outgoing
     final Map<DateTime, int> incoming = {};
     final Map<DateTime, int> outgoing = {};
 
@@ -223,10 +283,7 @@ class _StockFlowChart extends StatelessWidget {
       }
     }
 
-    final allDays = {
-      ...incoming.keys,
-      ...outgoing.keys,
-    }.toList()..sort();
+    final allDays = {...incoming.keys, ...outgoing.keys}.toList()..sort();
 
     if (allDays.isEmpty) {
       return Card(
@@ -342,7 +399,7 @@ class _StockFlowChart extends StatelessWidget {
               children: [
                 _Legend(color: colorScheme.primary, label: 'Masuk'),
                 const SizedBox(width: 20),
-                _Legend(color: Colors.red, label: 'Keluar/Exp.'),
+                const _Legend(color: Colors.red, label: 'Keluar/Exp.'),
               ],
             ),
           ],
@@ -370,7 +427,6 @@ class _SupplierPieChartState extends State<_SupplierPieChart> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    // Aggregate total purchase price by supplierId
     final Map<String, int> totals = {};
     for (final h in widget.flows) {
       if (h.flow.flowType != FlowType.incoming) continue;
@@ -406,12 +462,11 @@ class _SupplierPieChartState extends State<_SupplierPieChart> {
       ..sort((a, b) => b.value.compareTo(a.value));
     final grandTotal = entries.fold<int>(0, (s, e) => s + e.value);
 
-    String _supplierName(String id) {
-      try {
-        return widget.suppliers.firstWhere((s) => s.id == id).name;
-      } catch (_) {
-        return id.length > 8 ? '${id.substring(0, 8)}…' : id;
+    String supplierName(String id) {
+      for (final s in widget.suppliers) {
+        if (s.id == id) return s.name;
       }
+      return id.length > 8 ? '${id.substring(0, 8)}…' : id;
     }
 
     final sections = entries.asMap().entries.map((entry) {
@@ -463,8 +518,7 @@ class _SupplierPieChartState extends State<_SupplierPieChart> {
                 final e = entry.value;
                 return _Legend(
                   color: palette[i % palette.length],
-                  label:
-                      '${_supplierName(e.key)} (${e.value})',
+                  label: '${supplierName(e.key)} (${e.value})',
                 );
               }).toList(),
             ),
@@ -482,20 +536,17 @@ class _Legend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 4),
-          Text(label, style: const TextStyle(fontSize: 11)),
-        ],
-      );
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 10,
+        height: 10,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 4),
+      Text(label, style: const TextStyle(fontSize: 11)),
+    ],
+  );
 }
 
 // ─────────────────────── Flow Tile ───────────────────────────────────────────

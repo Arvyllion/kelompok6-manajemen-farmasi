@@ -5,6 +5,7 @@ import 'package:pharmadex/models/user_model.dart';
 import 'package:pharmadex/navigation/main_navigation.dart';
 import 'package:pharmadex/screens/guest_page.dart';
 import 'package:pharmadex/screens/login_page.dart';
+import 'package:pharmadex/screens/splash_screen.dart';
 import 'package:pharmadex/services/auth_service.dart';
 import 'package:pharmadex/services/user_service.dart';
 
@@ -23,7 +24,20 @@ class _AuthWrapperState extends State<AuthWrapper> {
   void _ensureProfileOnce(User user) {
     if (_bootstrappedUid == user.uid) return;
     _bootstrappedUid = user.uid;
-    _authService.ensureUserProfile(user);
+    _authService.ensureUserProfile(user).catchError((Object e) {
+      debugPrint('Gagal menyiapkan profil pengguna: $e');
+    });
+  }
+
+  void _syncPreferences(UserModel? user) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (user == null) {
+        MyApp.resetPreferences();
+      } else {
+        MyApp.applyUserPreferences(user);
+      }
+    });
   }
 
   @override
@@ -32,14 +46,13 @@ class _AuthWrapperState extends State<AuthWrapper> {
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, authSnapshot) {
         if (authSnapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return const SplashScreen(autoNavigate: false);
         }
 
         final firebaseUser = authSnapshot.data;
         if (firebaseUser == null) {
           _bootstrappedUid = null;
+          _syncPreferences(null);
           return const LoginPage();
         }
 
@@ -50,9 +63,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
           builder: (context, userSnapshot) {
             if (userSnapshot.connectionState == ConnectionState.waiting &&
                 !userSnapshot.hasData) {
-              return const Scaffold(
-                body: Center(child: CircularProgressIndicator()),
-              );
+              return const SplashScreen(autoNavigate: false);
             }
 
             final currentUser =
@@ -65,24 +76,14 @@ class _AuthWrapperState extends State<AuthWrapper> {
                   contact: firebaseUser.email ?? '',
                 );
 
-            final theme = MyApp.buildTheme(
-              currentUser.isDarkTheme ? Brightness.dark : Brightness.light,
-            );
+            _syncPreferences(currentUser);
 
-            return Theme(
-              data: theme,
-              child: MediaQuery(
-                data: MediaQuery.of(context).copyWith(
-                  textScaler: TextScaler.linear(currentUser.uiScaleFactor),
-                ),
-                child: currentUser.isGuest
-                    ? const GuestPage()
-                    : MainNavigation(
-                        currentUser: currentUser,
-                        photoUrl: firebaseUser.photoURL,
-                      ),
-              ),
-            );
+            return currentUser.isGuest
+                ? const GuestPage()
+                : MainNavigation(
+                    currentUser: currentUser,
+                    photoUrl: firebaseUser.photoURL,
+                  );
           },
         );
       },

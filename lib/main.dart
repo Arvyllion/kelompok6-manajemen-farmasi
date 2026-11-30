@@ -1,8 +1,28 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:pharmadex/firebase_options.dart';
-import 'package:pharmadex/screens/splash_screen.dart';
+import 'package:pharmadex/models/user_model.dart';
+import 'package:pharmadex/navigation/auth_wrapper.dart';
 import 'package:pharmadex/services/notification_service.dart';
+
+class AppPreferences {
+  const AppPreferences({
+    this.themeMode = ThemeMode.system,
+    this.uiScaleFactor = 1.0,
+  });
+
+  final ThemeMode themeMode;
+  final double uiScaleFactor;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AppPreferences &&
+      other.themeMode == themeMode &&
+      other.uiScaleFactor == uiScaleFactor;
+
+  @override
+  int get hashCode => Object.hash(themeMode, uiScaleFactor);
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,6 +40,26 @@ class MyApp extends StatelessWidget {
   const MyApp({super.key, this.home});
 
   final Widget? home;
+
+  static final ValueNotifier<AppPreferences> preferencesNotifier =
+      ValueNotifier<AppPreferences>(const AppPreferences());
+
+  static void applyUserPreferences(UserModel user) {
+    final next = AppPreferences(
+      themeMode: user.isDarkTheme ? ThemeMode.dark : ThemeMode.light,
+      uiScaleFactor: user.uiScaleFactor,
+    );
+    if (preferencesNotifier.value != next) {
+      preferencesNotifier.value = next;
+    }
+  }
+
+  static void resetPreferences() {
+    const defaults = AppPreferences();
+    if (preferencesNotifier.value != defaults) {
+      preferencesNotifier.value = defaults;
+    }
+  }
 
   static const Color _lightPrimaryBlue = Color(0xFF1565C0);
   static const Color _lightSecondaryBlue = Color(0xFF1E88E5);
@@ -105,12 +145,27 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Pharmadex',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      home: home ?? const SplashScreen(),
+    return ValueListenableBuilder<AppPreferences>(
+      valueListenable: preferencesNotifier,
+      builder: (context, prefs, _) {
+        return MaterialApp(
+          title: 'Pharmadex',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(Brightness.light),
+          darkTheme: buildTheme(Brightness.dark),
+          themeMode: prefs.themeMode,
+          builder: (context, child) {
+            final mq = MediaQuery.of(context);
+            return MediaQuery(
+              data: mq.copyWith(
+                textScaler: TextScaler.linear(prefs.uiScaleFactor),
+              ),
+              child: child ?? const SizedBox.shrink(),
+            );
+          },
+          home: home ?? const AuthWrapper(),
+        );
+      },
     );
   }
 }

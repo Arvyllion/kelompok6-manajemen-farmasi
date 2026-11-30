@@ -97,9 +97,13 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 flutter_native_splash:
-  color: "#FFFFFF"
-  image: assets/images/logo.png
+  color: "#F8FAFF"
+  color_dark: "#050A14"
+  image: assets/images/splash_logo.png
+  image_dark: assets/images/splash_logo_dark.png
 
   android_12:
-    color: "#FFFFFF"
-    image: assets/images/logo.png
+    color: "#F8FAFF"
+    color_dark: "#050A14"
+    image: assets/images/splash_logo_android12.png
+    image_dark: assets/images/splash_logo_android12_dark.png

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:pharmadex/main.dart';
 import 'package:pharmadex/models/user_model.dart';
 import 'package:pharmadex/services/auth_service.dart';
 import 'package:pharmadex/services/notification_service.dart';
@@ -6,19 +9,93 @@ import 'package:pharmadex/services/user_service.dart';
 
 /// Setting – row 2 col 4 of rough_sketches.png
 /// Layout: profile card, toggle rows, interval/size dropdowns, test + logout btns
-class ProfilePage extends StatelessWidget {
-  ProfilePage({super.key, required this.currentUser, this.photoUrl});
+class ProfilePage extends StatefulWidget {
+  const ProfilePage({
+    super.key,
+    required this.currentUser,
+    this.photoUrl,
+    this.authService,
+    this.userService,
+  });
 
   final UserModel currentUser;
   final String? photoUrl;
-  final _authService = AuthService();
-  final _userService = UserService();
+  final AuthService? authService;
+  final UserService? userService;
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  late final AuthService _authService = widget.authService ?? AuthService();
+  late final UserService _userService = widget.userService ?? UserService();
+
+  late UserModel _user = widget.currentUser;
+  StreamSubscription<UserModel?>? _userSub;
+
+  @override
+  void initState() {
+    super.initState();
+    _userSub = _userService.watchUser(widget.currentUser.uid).listen((latest) {
+      if (!mounted || latest == null) return;
+      setState(() => _user = latest);
+      MyApp.applyUserPreferences(latest);
+    });
+  }
+
+  @override
+  void dispose() {
+    _userSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _updatePreference({
+    bool? isDarkTheme,
+    int? uiSize,
+    bool? vibration,
+    int? reminderInterval,
+  }) async {
+    final previous = _user;
+    final optimistic = _user.copyWith(
+      isDarkTheme: isDarkTheme,
+      uiSize: uiSize,
+      vibration: vibration,
+      reminderInterval: reminderInterval,
+    );
+
+    setState(() => _user = optimistic);
+    MyApp.applyUserPreferences(optimistic);
+
+    try {
+      await _userService.updatePreferences(
+        uid: _user.uid,
+        isDarkTheme: isDarkTheme,
+        uiSize: uiSize,
+        vibration: vibration,
+        reminderInterval: reminderInterval,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _user = previous);
+      MyApp.applyUserPreferences(previous);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal menyimpan pengaturan: $e')),
+      );
+    }
+  }
+
+  Future<void> _logout() async {
+    await _authService.logout();
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final hasPhoto =
-        photoUrl != null && photoUrl!.trim().isNotEmpty;
+        widget.photoUrl != null && widget.photoUrl!.trim().isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pengaturan')),
@@ -34,7 +111,7 @@ class ProfilePage extends StatelessWidget {
                 radius: 24,
                 backgroundColor: colorScheme.primaryContainer,
                 foregroundImage:
-                    hasPhoto ? NetworkImage(photoUrl!) : null,
+                    hasPhoto ? NetworkImage(widget.photoUrl!) : null,
                 child: Icon(
                   Icons.person,
                   color: colorScheme.primary,
@@ -42,15 +119,13 @@ class ProfilePage extends StatelessWidget {
                 ),
               ),
               title: Text(
-                currentUser.name.isEmpty
-                    ? 'Nama tidak tersedia'
-                    : currentUser.name,
+                _user.name.isEmpty ? 'Nama tidak tersedia' : _user.name,
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               subtitle: Text(
-                currentUser.contact.isEmpty
-                    ? currentUser.roleLabel
-                    : '${currentUser.roleLabel}  •  ${currentUser.contact}',
+                _user.contact.isEmpty
+                    ? _user.roleLabel
+                    : '${_user.roleLabel}  •  ${_user.contact}',
               ),
             ),
           ),
@@ -66,27 +141,31 @@ class ProfilePage extends StatelessWidget {
           ),
           const SizedBox(height: 6),
 
-          // ── Display & notification settings ────────────────────────
+          // ── Display settings ───────────────────────────────────────
           Card(
             child: Column(
               children: [
                 SwitchListTile(
-                  secondary:
-                      const Icon(Icons.dark_mode_outlined),
-                  title: const Text('Tema Gelap'),
-                  subtitle: const Text('Tampilan hitam-biru'),
-                  value: currentUser.isDarkTheme,
-                  onChanged: (v) => _userService.updatePreferences(
-                    uid: currentUser.uid,
-                    isDarkTheme: v,
+                  secondary: Icon(
+                    _user.isDarkTheme
+                        ? Icons.dark_mode
+                        : Icons.dark_mode_outlined,
                   ),
+                  title: const Text('Tema Gelap'),
+                  subtitle: Text(
+                    _user.isDarkTheme
+                        ? 'Aktif (Hitam-Biru)'
+                        : 'Nonaktif (Putih-Biru)',
+                  ),
+                  value: _user.isDarkTheme,
+                  onChanged: (v) => _updatePreference(isDarkTheme: v),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.text_fields),
                   title: const Text('Ukuran Teks & UI'),
                   trailing: DropdownButton<int>(
-                    value: currentUser.uiSize.clamp(0, 2),
+                    value: _user.uiSize.clamp(0, 2),
                     underline: const SizedBox.shrink(),
                     items: const [
                       DropdownMenuItem(value: 0, child: Text('Kecil')),
@@ -95,8 +174,7 @@ class ProfilePage extends StatelessWidget {
                     ],
                     onChanged: (v) {
                       if (v == null) return;
-                      _userService.updatePreferences(
-                          uid: currentUser.uid, uiSize: v);
+                      _updatePreference(uiSize: v);
                     },
                   ),
                 ),
@@ -121,24 +199,22 @@ class ProfilePage extends StatelessWidget {
                 SwitchListTile(
                   secondary: const Icon(Icons.vibration),
                   title: const Text('Getar Notifikasi'),
-                  value: currentUser.vibration,
-                  onChanged: (v) => _userService.updatePreferences(
-                    uid: currentUser.uid,
-                    vibration: v,
-                  ),
+                  subtitle: Text(_user.vibration ? 'Aktif' : 'Nonaktif'),
+                  value: _user.vibration,
+                  onChanged: (v) => _updatePreference(vibration: v),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.alarm_outlined),
                   title: const Text('Interval Pengingat Kedaluwarsa'),
                   subtitle: Text(
-                    'Setiap ${currentUser.reminderInterval} menit dari 00:00',
+                    'Setiap ${_user.reminderInterval} menit dari 00:00',
                     style: const TextStyle(fontSize: 12),
                   ),
                   trailing: DropdownButton<int>(
                     value: [15, 30, 60, 120, 240, 480]
-                            .contains(currentUser.reminderInterval)
-                        ? currentUser.reminderInterval
+                            .contains(_user.reminderInterval)
+                        ? _user.reminderInterval
                         : 60,
                     underline: const SizedBox.shrink(),
                     items: const [
@@ -151,8 +227,7 @@ class ProfilePage extends StatelessWidget {
                     ],
                     onChanged: (v) {
                       if (v == null) return;
-                      _userService.updatePreferences(
-                          uid: currentUser.uid, reminderInterval: v);
+                      _updatePreference(reminderInterval: v);
                     },
                   ),
                 ),
@@ -167,14 +242,14 @@ class ProfilePage extends StatelessWidget {
               title: 'Pengingat Pharmadex',
               body: 'Notifikasi pengingat stok berhasil diuji.',
               payload: 'tes',
-              enableVibration: currentUser.vibration,
+              enableVibration: _user.vibration,
             ),
             icon: const Icon(Icons.notifications_active_outlined),
             label: const Text('Tes Notifikasi'),
           ),
           const SizedBox(height: 8),
           FilledButton.tonalIcon(
-            onPressed: _authService.logout,
+            onPressed: _logout,
             icon: const Icon(Icons.logout),
             label: const Text('Keluar'),
           ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pharmadex/main.dart';
@@ -8,8 +10,101 @@ import 'package:pharmadex/models/user_model.dart';
 import 'package:pharmadex/navigation/main_navigation.dart';
 import 'package:pharmadex/screens/guest_page.dart';
 import 'package:pharmadex/screens/login_page.dart';
+import 'package:pharmadex/screens/manager_page.dart';
+import 'package:pharmadex/screens/profile_page.dart';
 import 'package:pharmadex/screens/splash_screen.dart';
+import 'package:pharmadex/services/config_service.dart';
 import 'package:pharmadex/services/notification_service.dart';
+import 'package:pharmadex/services/user_service.dart';
+
+class _FakeUserService extends UserService {
+  _FakeUserService(List<UserModel> initialUsers)
+    : _users = {for (final u in initialUsers) u.uid: u};
+
+  final Map<String, UserModel> _users;
+  final _listController = StreamController<List<UserModel>>.broadcast();
+  final Map<String, StreamController<UserModel?>> _userControllers = {};
+
+  void _emitAll() {
+    _listController.add(_users.values.toList());
+    for (final entry in _userControllers.entries) {
+      entry.value.add(_users[entry.key]);
+    }
+  }
+
+  @override
+  Stream<UserModel?> watchUser(String uid) async* {
+    yield _users[uid];
+    final ctrl = _userControllers.putIfAbsent(
+      uid,
+      () => StreamController<UserModel?>.broadcast(),
+    );
+    yield* ctrl.stream;
+  }
+
+  @override
+  Stream<List<UserModel>> watchUsers() async* {
+    yield _users.values.toList();
+    yield* _listController.stream;
+  }
+
+  @override
+  Future<void> updatePreferences({
+    required String uid,
+    int? reminderInterval,
+    bool? vibration,
+    bool? isDarkTheme,
+    int? uiSize,
+  }) async {
+    final current = _users[uid];
+    if (current == null) return;
+    _users[uid] = current.copyWith(
+      reminderInterval: reminderInterval,
+      vibration: vibration,
+      isDarkTheme: isDarkTheme,
+      uiSize: uiSize,
+    );
+    _emitAll();
+  }
+
+  @override
+  Future<void> setUserRole({
+    required String uid,
+    required String role,
+    required bool hasAdmin,
+  }) async {
+    final current = _users[uid];
+    if (current == null) return;
+    _users[uid] = current.copyWith(role: role, hasAdmin: hasAdmin);
+    _emitAll();
+  }
+
+  void dispose() {
+    _listController.close();
+    for (final c in _userControllers.values) {
+      c.close();
+    }
+  }
+}
+
+class _FakeConfigService extends ConfigService {
+  bool _blind = false;
+  final _ctrl = StreamController<GlobalConfigModel>.broadcast();
+
+  @override
+  Stream<GlobalConfigModel> watchConfig() async* {
+    yield GlobalConfigModel(isBlindCountActive: _blind);
+    yield* _ctrl.stream;
+  }
+
+  @override
+  Future<void> setBlindCount(bool isActive) async {
+    _blind = isActive;
+    _ctrl.add(GlobalConfigModel(isBlindCountActive: _blind));
+  }
+
+  void dispose() => _ctrl.close();
+}
 
 void main() {
   testWidgets('SplashScreen menampilkan logo dan judul Pharmadex', (
@@ -137,4 +232,123 @@ void main() {
     );
     expect(next, DateTime(2026, 11, 29, 2, 0));
   });
+
+  testWidgets('ProfilePage memperbarui tema dan switch secara realtime', (
+    WidgetTester tester,
+  ) async {
+    MyApp.resetPreferences();
+    const user = UserModel(
+      uid: 'u1',
+      name: 'Budi',
+      role: 'employee',
+      hasAdmin: false,
+      isDarkTheme: false,
+      vibration: true,
+    );
+    final fakeUsers = _FakeUserService([user]);
+    addTearDown(() {
+      fakeUsers.dispose();
+      MyApp.resetPreferences();
+    });
+
+    await tester.pumpWidget(
+      MyApp(
+        home: ProfilePage(currentUser: user, userService: fakeUsers),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(MyApp.preferencesNotifier.value.themeMode, ThemeMode.light);
+    expect(find.text('Nonaktif (Putih-Biru)'), findsOneWidget);
+
+    await tester.tap(find.text('Tema Gelap'));
+    await tester.pumpAndSettle();
+
+    expect(MyApp.preferencesNotifier.value.themeMode, ThemeMode.dark);
+    expect(find.text('Aktif (Hitam-Biru)'), findsOneWidget);
+  });
+
+  testWidgets(
+    'ManagerPage hanya mengizinkan promosi tamu->karyawan dan cabut akses karyawan',
+    (WidgetTester tester) async {
+      const me = UserModel(
+        uid: 'm1',
+        name: 'Manajer Utama',
+        role: 'manager',
+        hasAdmin: true,
+      );
+      const otherManager = UserModel(
+        uid: 'm2',
+        name: 'Manajer Kedua',
+        role: 'manager',
+        hasAdmin: true,
+      );
+      const guest = UserModel(
+        uid: 'g1',
+        name: 'Tamu Baru',
+        role: 'guest',
+        hasAdmin: false,
+      );
+      const emp = UserModel(
+        uid: 'e1',
+        name: 'Karyawan Satu',
+        role: 'employee',
+        hasAdmin: false,
+      );
+
+      final fakeUsers = _FakeUserService([me, otherManager, guest, emp]);
+      final fakeConfig = _FakeConfigService();
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        fakeUsers.dispose();
+        fakeConfig.dispose();
+      });
+
+      await tester.pumpWidget(
+        MyApp(
+          home: Scaffold(
+            body: ManagerPage(
+              currentUser: me,
+              userService: fakeUsers,
+              configService: fakeConfig,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open Kelola Pengguna sheet
+      await tester.tap(find.text('Kelola Pengguna'));
+      await tester.pumpAndSettle();
+
+      // Self -> Anda, Other manager -> Manajer (tidak bisa diturunkan),
+      // Guest -> Jadikan Karyawan, Employee -> Cabut Akses
+      expect(find.text('Anda'), findsOneWidget);
+      expect(find.text('Jadikan Karyawan'), findsOneWidget);
+      expect(find.text('Cabut Akses'), findsOneWidget);
+      expect(find.text('Jadikan Manajer'), findsNothing);
+
+      // Promote guest to employee
+      await tester.tap(find.text('Jadikan Karyawan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Konfirmasi'));
+      await tester.pumpAndSettle();
+
+      // Now both guest (now employee) and emp have 'Cabut Akses', none have 'Jadikan Karyawan'
+      expect(find.text('Jadikan Karyawan'), findsNothing);
+      expect(find.text('Cabut Akses'), findsNWidgets(2));
+
+      // Demote one employee back to guest
+      await tester.tap(find.text('Cabut Akses').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Konfirmasi'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Jadikan Karyawan'), findsOneWidget);
+      expect(find.text('Cabut Akses'), findsOneWidget);
+    },
+  );
 }
