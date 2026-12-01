@@ -3,18 +3,27 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pharmadex/main.dart';
+import 'package:pharmadex/models/batch_model.dart';
 import 'package:pharmadex/models/global_config_model.dart';
 import 'package:pharmadex/models/history_model.dart';
 import 'package:pharmadex/models/item_flow_model.dart';
+import 'package:pharmadex/models/item_model.dart';
+import 'package:pharmadex/models/supplier_model.dart';
 import 'package:pharmadex/models/user_model.dart';
 import 'package:pharmadex/navigation/main_navigation.dart';
+import 'package:pharmadex/screens/barcode_scanner_page.dart';
 import 'package:pharmadex/screens/guest_page.dart';
 import 'package:pharmadex/screens/login_page.dart';
 import 'package:pharmadex/screens/manager_page.dart';
 import 'package:pharmadex/screens/profile_page.dart';
 import 'package:pharmadex/screens/splash_screen.dart';
+import 'package:pharmadex/screens/stock_management_page.dart';
+import 'package:pharmadex/services/batch_service.dart';
 import 'package:pharmadex/services/config_service.dart';
+import 'package:pharmadex/services/item_service.dart';
 import 'package:pharmadex/services/notification_service.dart';
+import 'package:pharmadex/services/stock_service.dart';
+import 'package:pharmadex/services/supplier_service.dart';
 import 'package:pharmadex/services/user_service.dart';
 
 class _FakeUserService extends UserService {
@@ -104,6 +113,132 @@ class _FakeConfigService extends ConfigService {
   }
 
   void dispose() => _ctrl.close();
+}
+
+class _FakeItemService extends ItemService {
+  _FakeItemService(List<ItemModel> initial) : _items = List.of(initial);
+  final List<ItemModel> _items;
+  final _ctrl = StreamController<List<ItemModel>>.broadcast();
+
+  @override
+  Stream<List<ItemModel>> watchItems() async* {
+    yield List.of(_items);
+    yield* _ctrl.stream;
+  }
+
+  @override
+  Future<String> createItem(ItemModel item) async {
+    final id = 'item_${_items.length + 1}';
+    _items.add(
+      ItemModel(
+        id: id,
+        name: item.name,
+        desc: item.desc,
+        package: item.package,
+        unit: item.unit,
+      ),
+    );
+    _ctrl.add(List.of(_items));
+    return id;
+  }
+
+  void dispose() => _ctrl.close();
+}
+
+class _FakeSupplierService extends SupplierService {
+  _FakeSupplierService(List<SupplierModel> initial)
+    : _suppliers = List.of(initial);
+  final List<SupplierModel> _suppliers;
+  final _ctrl = StreamController<List<SupplierModel>>.broadcast();
+
+  @override
+  Stream<List<SupplierModel>> watchSuppliers() async* {
+    yield List.of(_suppliers);
+    yield* _ctrl.stream;
+  }
+
+  @override
+  Future<String> createSupplier(SupplierModel supplier) async {
+    final id = 'sup_${_suppliers.length + 1}';
+    _suppliers.add(
+      SupplierModel(
+        id: id,
+        name: supplier.name,
+        desc: supplier.desc,
+        type: supplier.type,
+        location: supplier.location,
+      ),
+    );
+    _ctrl.add(List.of(_suppliers));
+    return id;
+  }
+
+  void dispose() => _ctrl.close();
+}
+
+class _FakeBatchService extends BatchService {
+  _FakeBatchService(this._batchesByItem);
+  final Map<String, List<BatchModel>> _batchesByItem;
+
+  @override
+  Stream<List<BatchModel>> watchBatches(
+    String itemId, {
+    bool includeZeroCount = false,
+  }) async* {
+    yield List.of(_batchesByItem[itemId] ?? const []);
+  }
+}
+
+class _FakeStockService extends StockService {
+  Map<String, dynamic>? lastCorrection;
+  Map<String, dynamic>? lastCreatedBatch;
+
+  @override
+  Future<String> createBatchWithStock({
+    required String itemId,
+    required BatchModel batch,
+    required String actorUid,
+    String description = 'Batch baru diterima',
+    DateTime? dateInitiated,
+  }) async {
+    lastCreatedBatch = {
+      'itemId': itemId,
+      'batch': batch,
+      'actorUid': actorUid,
+      'description': description,
+      'dateInitiated': dateInitiated,
+    };
+    return 'batch_created_1';
+  }
+
+  @override
+  Future<void> correctBatch({
+    required String itemId,
+    required String batchId,
+    required String managerUid,
+    required String reason,
+    String? name,
+    int? newCount,
+    DateTime? expiryDate,
+    DateTime? dateArrived,
+    String? supplierId,
+    int? totalPurchasePrice,
+    DateTime? dateInitiated,
+  }) async {
+    lastCorrection = {
+      'itemId': itemId,
+      'batchId': batchId,
+      'managerUid': managerUid,
+      'reason': reason,
+      'name': name,
+      'newCount': newCount,
+      'expiryDate': expiryDate,
+      'dateArrived': dateArrived,
+      'supplierId': supplierId,
+      'totalPurchasePrice': totalPurchasePrice,
+      'dateInitiated': dateInitiated,
+    };
+  }
 }
 
 void main() {
@@ -349,6 +484,332 @@ void main() {
 
       expect(find.text('Jadikan Karyawan'), findsOneWidget);
       expect(find.text('Cabut Akses'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Dialog Kelola Obat, Pemasok, dan Koreksi Batch tidak crash saat fokus di Deskripsi lalu Batal/Simpan',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1.0;
+
+      const me = UserModel(
+        uid: 'm1',
+        name: 'Manajer',
+        role: 'manager',
+        hasAdmin: true,
+      );
+      final fakeItems = _FakeItemService([
+        const ItemModel(
+          id: 'i1',
+          name: 'Paracetamol',
+          desc: 'Analgesik',
+          package: 'Tablet',
+          unit: 'strip',
+        ),
+      ]);
+      final fakeSuppliers = _FakeSupplierService([
+        const SupplierModel(
+          id: 's1',
+          name: 'PT Kimia Farma',
+          desc: 'Distributor',
+          type: 'PBF',
+          location: 'Jakarta',
+        ),
+      ]);
+      final fakeBatches = _FakeBatchService({
+        'i1': [
+          BatchModel(
+            id: 'b1',
+            name: 'Batch A',
+            expiryDate: DateTime(2027, 6, 1),
+            dateArrived: DateTime(2026, 11, 1),
+            count: 20,
+            supplierId: 's1',
+            totalPurchasePrice: 150000,
+          ),
+        ],
+      });
+      final fakeStock = _FakeStockService();
+      final fakeUsers = _FakeUserService([me]);
+      final fakeConfig = _FakeConfigService();
+
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        fakeItems.dispose();
+        fakeSuppliers.dispose();
+        fakeUsers.dispose();
+        fakeConfig.dispose();
+      });
+
+      await tester.pumpWidget(
+        MyApp(
+          home: Scaffold(
+            body: ManagerPage(
+              currentUser: me,
+              userService: fakeUsers,
+              configService: fakeConfig,
+              itemService: fakeItems,
+              supplierService: fakeSuppliers,
+              batchService: fakeBatches,
+              stockService: fakeStock,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 1. Kelola Data Obat: fokus ke Deskripsi -> Batal -> lagi -> Simpan
+      await tester.tap(find.text('Kelola Data Obat'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tambah Obat'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Deskripsi'),
+        'Catatan tes batal',
+      );
+      await tester.tap(find.text('Batal'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Tambah Obat'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nama Obat *'),
+        'Amoxicillin',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Deskripsi'),
+        'Antibiotik',
+      );
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Amoxicillin'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // 2. Kelola Data Pemasok: fokus ke Deskripsi -> Batal -> Simpan
+      await tester.tap(find.text('Kelola Data Pemasok'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tambah Pemasok'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Deskripsi'),
+        'Batal pemasok',
+      );
+      await tester.tap(find.text('Batal'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Tambah Pemasok'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nama Pemasok *'),
+        'PT Sehat Jaya',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Deskripsi'),
+        'Pemasok baru',
+      );
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+      expect(find.text('PT Sehat Jaya'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // 3. Koreksi Batch: ubah semua field -> Simpan Koreksi
+      await tester.tap(find.text('Koreksi Stok Batch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pilih Obat'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Paracetamol').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Pilih Batch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Batch A').last);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nama Batch'),
+        'Batch A Revisi',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Jumlah Stok'),
+        '25',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Harga Total (Rp)'),
+        '175000',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Alasan Koreksi (wajib)'),
+        'Selisih hitung opname',
+      );
+      await tester.tap(find.text('Simpan Koreksi'));
+      await tester.pumpAndSettle();
+
+      expect(fakeStock.lastCorrection, isNotNull);
+      expect(fakeStock.lastCorrection!['name'], 'Batch A Revisi');
+      expect(fakeStock.lastCorrection!['newCount'], 25);
+      expect(fakeStock.lastCorrection!['totalPurchasePrice'], 175000);
+      expect(fakeStock.lastCorrection!['reason'], 'Selisih hitung opname');
+      expect(fakeStock.lastCorrection!['dateInitiated'], isA<DateTime>());
+      expect(fakeStock.lastCorrection!['dateArrived'], isA<DateTime>());
+      expect(fakeStock.lastCorrection!['expiryDate'], isA<DateTime>());
+    },
+  );
+
+  testWidgets(
+    'Karyawan dapat menambah obat baru dan mengurutkan daftar obat dengan 2-selektor',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1.0;
+
+      const employee = UserModel(
+        uid: 'e1',
+        name: 'Karyawan',
+        role: 'employee',
+        hasAdmin: false,
+      );
+      final fakeItems = _FakeItemService([
+        const ItemModel(
+          id: 'i1',
+          name: 'Zinc Tablet',
+          desc: '',
+          package: 'Tablet',
+          unit: 'strip',
+        ),
+        const ItemModel(
+          id: 'i2',
+          name: 'Amoxicillin',
+          desc: '',
+          package: 'Kapsul',
+          unit: 'strip',
+        ),
+      ]);
+      final fakeBatches = _FakeBatchService({
+        'i1': [
+          BatchModel(
+            id: 'b1',
+            name: 'Z1',
+            expiryDate: DateTime(2028, 1, 1),
+            dateArrived: DateTime(2026, 11, 1),
+            count: 50,
+            supplierId: '',
+            totalPurchasePrice: 50000,
+          ),
+        ],
+        'i2': [
+          BatchModel(
+            id: 'b2',
+            name: 'A1',
+            expiryDate: DateTime(2027, 1, 1),
+            dateArrived: DateTime(2026, 11, 1),
+            count: 20,
+            supplierId: '',
+            totalPurchasePrice: 40000,
+          ),
+        ],
+      });
+      final fakeConfig = _FakeConfigService();
+
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        fakeItems.dispose();
+        fakeConfig.dispose();
+      });
+
+      await tester.pumpWidget(
+        MyApp(
+          home: StockManagementPage(
+            currentUser: employee,
+            itemService: fakeItems,
+            batchService: fakeBatches,
+            configService: fakeConfig,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Karyawan bisa klik Tambah Obat
+      await tester.tap(find.text('Tambah Obat'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nama Obat *'),
+        'Vitamin C 500 mg',
+      );
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Vitamin C 500 mg'), findsOneWidget);
+
+      // Uji 2-selektor sorting: toggle arah Naik -> Turun
+      expect(find.text('Naik'), findsOneWidget);
+      await tester.tap(find.text('Naik'));
+      await tester.pumpAndSettle();
+      expect(find.text('Turun'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'BarcodeScannerPage dapat mengedit nama produk dan menyimpan batch baru',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1.0;
+
+      const employee = UserModel(
+        uid: 'e1',
+        name: 'Karyawan',
+        role: 'employee',
+        hasAdmin: false,
+      );
+      final fakeItems = _FakeItemService([
+        const ItemModel(
+          id: 'i1',
+          name: 'Paracetamol 500 mg',
+          desc: '',
+          package: 'Tablet',
+          unit: 'strip',
+          barcode: '899123456',
+        ),
+      ]);
+      final fakeSuppliers = _FakeSupplierService([]);
+      final fakeStock = _FakeStockService();
+
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        fakeItems.dispose();
+        fakeSuppliers.dispose();
+      });
+
+      await tester.pumpWidget(
+        MyApp(
+          home: BarcodeScannerPage(
+            currentUser: employee,
+            itemService: fakeItems,
+            supplierService: fakeSuppliers,
+            stockService: fakeStock,
+            enableCamera: false,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Scan Barcode'), findsOneWidget);
+      expect(find.text('Input Obat'), findsOneWidget);
+      expect(find.text('Simpan Data'), findsOneWidget);
+
+      // Ketik nama obat (koreksi/manual)
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Scan atau ketik nama obat...'),
+        'Paracetamol 500 mg',
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Terdaftar'), findsOneWidget);
     },
   );
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:pharmadex/models/user_model.dart';
+import 'package:pharmadex/screens/barcode_scanner_page.dart';
 import 'package:pharmadex/screens/home_page.dart';
 import 'package:pharmadex/screens/manager_page.dart';
 import 'package:pharmadex/screens/profile_page.dart';
@@ -35,7 +36,7 @@ class _MainNavigationState extends State<MainNavigation> {
 
   static const _titles = <String>[
     'Beranda',
-    'Manajemen Stok',
+    'Daftar Obat',
     'Pemasok',
     'Laporan',
     'Panel Manajer',
@@ -53,7 +54,19 @@ class _MainNavigationState extends State<MainNavigation> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ProfilePage(currentUser: widget.currentUser, photoUrl: widget.photoUrl),
+        builder: (_) => ProfilePage(
+          currentUser: widget.currentUser,
+          photoUrl: widget.photoUrl,
+        ),
+      ),
+    );
+  }
+
+  void _openScanner() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => BarcodeScannerPage(currentUser: widget.currentUser),
       ),
     );
   }
@@ -82,7 +95,9 @@ class _MainNavigationState extends State<MainNavigation> {
                 widget.currentUser.name.isEmpty
                     ? 'Pengguna'
                     : widget.currentUser.name,
-                style: Theme.of(context).textTheme.titleSmall,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
               ),
               Text(
                 widget.currentUser.roleLabel,
@@ -106,12 +121,27 @@ class _MainNavigationState extends State<MainNavigation> {
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: CircleAvatar(
-          backgroundColor: colorScheme.primaryContainer,
+          backgroundColor: colorScheme.primary,
           foregroundImage: hasPhoto ? NetworkImage(url) : null,
-          child: Icon(Icons.person, color: colorScheme.primary, size: 20),
+          child: Text(
+            _initials(widget.currentUser.name),
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
         ),
       ),
     );
+  }
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
+    final list = parts.toList();
+    if (list.isEmpty) return 'P';
+    if (list.length == 1) return list.first[0].toUpperCase();
+    return '${list.first[0]}${list[1][0]}'.toUpperCase();
   }
 
   @override
@@ -120,8 +150,15 @@ class _MainNavigationState extends State<MainNavigation> {
     final pages =
         widget.pagesOverride ??
         <Widget>[
-          HomePage(currentUser: widget.currentUser),
-          StockManagementPage(currentUser: widget.currentUser),
+          HomePage(
+            currentUser: widget.currentUser,
+            onNavigateToStock: () => setState(() => _selectedIndex = 1),
+            onOpenScanner: _openScanner,
+          ),
+          StockManagementPage(
+            currentUser: widget.currentUser,
+            onOpenScanner: _openScanner,
+          ),
           SupplierPage(currentUser: widget.currentUser),
           ReportPage(currentUser: widget.currentUser),
           if (isManager) ManagerPage(currentUser: widget.currentUser),
@@ -134,6 +171,11 @@ class _MainNavigationState extends State<MainNavigation> {
         leading: _buildProfileAvatar(context),
         title: Text(_titles[safeIndex]),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+            tooltip: 'Scan Barcode / QR',
+            onPressed: _openScanner,
+          ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
             tooltip: 'Pengaturan',

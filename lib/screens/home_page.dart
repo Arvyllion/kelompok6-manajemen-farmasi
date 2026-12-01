@@ -4,19 +4,33 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:pharmadex/models/batch_model.dart';
 import 'package:pharmadex/models/global_config_model.dart';
+import 'package:pharmadex/models/history_model.dart';
+import 'package:pharmadex/models/item_flow_model.dart';
 import 'package:pharmadex/models/item_model.dart';
 import 'package:pharmadex/models/user_model.dart';
 import 'package:pharmadex/screens/detail_page.dart';
 import 'package:pharmadex/services/batch_service.dart';
 import 'package:pharmadex/services/config_service.dart';
+import 'package:pharmadex/services/history_service.dart';
 import 'package:pharmadex/services/item_service.dart';
+import 'package:pharmadex/theme/app_colors.dart';
+import 'package:pharmadex/widgets/design_components.dart';
+import 'package:pharmadex/widgets/sort_bar.dart';
 
-/// Dashboard/Home – Row 1 Col 3 of rough_sketches.png
-/// Layout: 3 stat summary chips, blind-count banner, search toggle, item list
+enum _HomeSortBy { expiry, name, stock }
+
+/// Beranda – terinspirasi langsung dari frame "Pharmadex Dashboard" di Best Design.
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.currentUser});
+  const HomePage({
+    super.key,
+    required this.currentUser,
+    this.onNavigateToStock,
+    this.onOpenScanner,
+  });
 
   final UserModel currentUser;
+  final VoidCallback? onNavigateToStock;
+  final VoidCallback? onOpenScanner;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -26,178 +40,45 @@ class _HomePageState extends State<HomePage> {
   final _itemService = ItemService();
   final _batchService = BatchService();
   final _configService = ConfigService();
+  final _historyService = HistoryService();
 
-  String _query = '';
-  bool _showSearch = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return StreamBuilder<GlobalConfigModel>(
-      stream: _configService.watchConfig(),
-      builder: (context, configSnapshot) {
-        final isBlindCount = configSnapshot.data?.isBlindCountActive ?? false;
-        final hideCounts = isBlindCount && !widget.currentUser.isManager;
-
-        return Column(
-          children: [
-            // ── Blind-count banner ───────────────────────────────────────
-            if (isBlindCount)
-              MaterialBanner(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                content: Text(
-                  widget.currentUser.isManager
-                      ? 'Mode hitung buta aktif untuk karyawan.'
-                      : 'Mode hitung buta: jumlah stok disembunyikan.',
-                  style: const TextStyle(fontSize: 13),
-                ),
-                leading: const Icon(Icons.visibility_off, size: 20),
-                actions: const [SizedBox.shrink()],
-              ),
-
-            // ── 3-stat summary row (realtime) ────────────────────────────
-            _SummaryRow(
-              itemService: _itemService,
-              batchService: _batchService,
-              hideCounts: hideCounts,
-            ),
-
-            // ── Search + filter toggle bar ───────────────────────────────
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: AnimatedCrossFade(
-                      duration: const Duration(milliseconds: 200),
-                      crossFadeState: _showSearch
-                          ? CrossFadeState.showSecond
-                          : CrossFadeState.showFirst,
-                      firstChild: const SizedBox.shrink(),
-                      secondChild: TextField(
-                        autofocus: true,
-                        decoration: const InputDecoration(
-                          hintText: 'Cari nama obat...',
-                          isDense: true,
-                          border: OutlineInputBorder(),
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                        ),
-                        onChanged: (v) => setState(() => _query = v.trim()),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    icon: Icon(
-                      _showSearch ? Icons.close : Icons.search,
-                      color: colorScheme.primary,
-                    ),
-                    tooltip: _showSearch ? 'Tutup pencarian' : 'Cari obat',
-                    onPressed: () => setState(() {
-                      _showSearch = !_showSearch;
-                      if (!_showSearch) _query = '';
-                    }),
-                  ),
-                ],
-              ),
-            ),
-
-            // ── Item list ────────────────────────────────────────────────
-            Expanded(
-              child: StreamBuilder<List<ItemModel>>(
-                stream: _itemService.watchItems(),
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snapshot.hasError) {
-                    return Center(
-                      child: Text('Gagal memuat: ${snapshot.error}'),
-                    );
-                  }
-
-                  final keyword = _query.toLowerCase();
-                  final items = (snapshot.data ?? []).where((item) {
-                    if (keyword.isEmpty) return true;
-                    return item.name.toLowerCase().contains(keyword) ||
-                        item.package.toLowerCase().contains(keyword);
-                  }).toList();
-
-                  if (items.isEmpty) {
-                    return const Center(
-                      child: Text('Belum ada data obat di apotek.'),
-                    );
-                  }
-
-                  return ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final item = items[index];
-                      return _ItemCard(
-                        item: item,
-                        batchService: _batchService,
-                        hideCounts: hideCounts,
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => DetailPage(
-                              item: item,
-                              currentUser: widget.currentUser,
-                              isBlindCountActive: isBlindCount,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  );
-                },
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-// ─────────────────────── Realtime Summary Row ───────────────────────────────
-
-class _SummaryRow extends StatefulWidget {
-  const _SummaryRow({
-    required this.itemService,
-    required this.batchService,
-    required this.hideCounts,
-  });
-
-  final ItemService itemService;
-  final BatchService batchService;
-  final bool hideCounts;
-
-  @override
-  State<_SummaryRow> createState() => _SummaryRowState();
-}
-
-class _SummaryRowState extends State<_SummaryRow> {
   StreamSubscription<List<ItemModel>>? _itemsSub;
+  StreamSubscription<List<HistoryModel>>? _todayFlowSub;
   final Map<String, StreamSubscription<List<BatchModel>>> _batchSubs = {};
   final Map<String, List<BatchModel>> _batchesByItem = {};
-  int _totalItems = 0;
+
+  List<ItemModel> _items = const [];
+  List<HistoryModel> _monthFlows = const [];
+  bool _loadingItems = true;
+  Object? _itemsError;
+
+  String _query = '';
+  _HomeSortBy _sortBy = _HomeSortBy.expiry;
+  bool _ascending = true;
 
   @override
   void initState() {
     super.initState();
-    _itemsSub = widget.itemService.watchItems().listen(_onItemsChanged);
+    _itemsSub = _itemService.watchItems().listen(
+      _onItemsChanged,
+      onError: (Object e) {
+        if (!mounted) return;
+        setState(() {
+          _itemsError = e;
+          _loadingItems = false;
+        });
+      },
+    );
+
+    final currentSetId = HistoryModel.monthlySetId(DateTime.now());
+    _todayFlowSub = _historyService.watchFlows(currentSetId).listen((flows) {
+      if (!mounted) return;
+      setState(() => _monthFlows = flows);
+    });
   }
 
   void _onItemsChanged(List<ItemModel> items) {
     final activeIds = items.map((i) => i.id).toSet();
-
-    // Cancel subscriptions for removed items
     final removedIds = _batchSubs.keys
         .where((id) => !activeIds.contains(id))
         .toList();
@@ -206,119 +87,701 @@ class _SummaryRowState extends State<_SummaryRow> {
       _batchesByItem.remove(id);
     }
 
-    // Subscribe to newly added items
     for (final item in items) {
       if (_batchSubs.containsKey(item.id)) continue;
-      _batchSubs[item.id] = widget.batchService.watchBatches(item.id).listen((
+      _batchSubs[item.id] = _batchService.watchBatches(item.id).listen((
         batches,
       ) {
         if (!mounted) return;
-        setState(() {
-          _batchesByItem[item.id] = batches;
-        });
+        setState(() => _batchesByItem[item.id] = batches);
       });
     }
 
     if (mounted) {
-      setState(() => _totalItems = items.length);
+      setState(() {
+        _items = items;
+        _loadingItems = false;
+        _itemsError = null;
+      });
     }
   }
 
   @override
   void dispose() {
     _itemsSub?.cancel();
+    _todayFlowSub?.cancel();
     for (final sub in _batchSubs.values) {
       sub.cancel();
     }
     super.dispose();
   }
 
+  String _greeting() {
+    final h = DateTime.now().hour;
+    if (h < 11) return 'Selamat pagi';
+    if (h < 15) return 'Selamat siang';
+    if (h < 18) return 'Selamat sore';
+    return 'Selamat malam';
+  }
+
   @override
   Widget build(BuildContext context) {
-    int nearExpiry = 0;
-    int expired = 0;
+    final colorScheme = Theme.of(context).colorScheme;
     final now = DateTime.now();
     final soon = now.add(const Duration(days: 30));
+    final todayStart = DateTime(now.year, now.month, now.day);
 
-    for (final batches in _batchesByItem.values) {
-      for (final b in batches) {
-        if (b.expiryDate.isBefore(now)) {
-          expired++;
-        } else if (b.expiryDate.isBefore(soon)) {
-          nearExpiry++;
+    return StreamBuilder<GlobalConfigModel>(
+      stream: _configService.watchConfig(),
+      builder: (context, configSnap) {
+        final isBlindCount = configSnap.data?.isBlindCountActive ?? false;
+        final hideCounts = isBlindCount && !widget.currentUser.isManager;
+
+        // Hitung metrik realtime dari seluruh item & batch
+        int totalUnits = 0;
+        int nearExpiryBatches = 0;
+        int expiredBatches = 0;
+        int lowStockItems = 0;
+        final actionItems = <_ActionItem>[];
+
+        for (final item in _items) {
+          final batches = _batchesByItem[item.id] ?? const [];
+          final itemTotal = batches.fold<int>(0, (s, b) => s + b.count);
+          totalUnits += itemTotal;
+
+          if (itemTotal < 10) lowStockItems++;
+
+          bool addedToAction = false;
+          for (final b in batches) {
+            if (b.expiryDate.isBefore(now)) {
+              expiredBatches++;
+              if (!addedToAction) {
+                actionItems.add(
+                  _ActionItem(
+                    item: item,
+                    batch: b,
+                    total: itemTotal,
+                    severity: _ActionSeverity.expired,
+                  ),
+                );
+                addedToAction = true;
+              }
+            } else if (b.expiryDate.isBefore(soon)) {
+              nearExpiryBatches++;
+              if (!addedToAction) {
+                actionItems.add(
+                  _ActionItem(
+                    item: item,
+                    batch: b,
+                    total: itemTotal,
+                    severity: _ActionSeverity.nearExpiry,
+                  ),
+                );
+                addedToAction = true;
+              }
+            }
+          }
+          if (!addedToAction && itemTotal < 10) {
+            actionItems.add(
+              _ActionItem(
+                item: item,
+                batch: batches.isNotEmpty ? batches.first : null,
+                total: itemTotal,
+                severity: _ActionSeverity.lowStock,
+              ),
+            );
+          }
         }
-      }
+
+        // Urutkan Perlu Tindakan: Expired -> Near Expiry -> Low Stock
+        actionItems.sort((a, b) => a.severity.index.compareTo(b.severity.index));
+
+        // Stok masuk hari ini
+        final itemNames = {for (final i in _items) i.id: i};
+        final todayIncoming = _monthFlows
+            .where(
+              (h) =>
+                  h.flow.flowType == FlowType.incoming &&
+                  !h.flow.dateInitiated.isBefore(todayStart),
+            )
+            .toList()
+          ..sort(
+            (a, b) => b.flow.dateInitiated.compareTo(a.flow.dateInitiated),
+          );
+
+        // Filter & sort daftar obat
+        final kw = _query.toLowerCase();
+        final filtered = _items.where((item) {
+          if (kw.isEmpty) return true;
+          return item.name.toLowerCase().contains(kw) ||
+              item.package.toLowerCase().contains(kw) ||
+              item.barcode.toLowerCase().contains(kw);
+        }).toList();
+
+        filtered.sort((a, b) {
+          final batchesA = _batchesByItem[a.id] ?? const [];
+          final batchesB = _batchesByItem[b.id] ?? const [];
+          int cmp;
+          switch (_sortBy) {
+            case _HomeSortBy.name:
+              cmp = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+            case _HomeSortBy.stock:
+              final ta = batchesA.fold<int>(0, (s, x) => s + x.count);
+              final tb = batchesB.fold<int>(0, (s, x) => s + x.count);
+              cmp = ta.compareTo(tb);
+            case _HomeSortBy.expiry:
+              final ea = batchesA.isNotEmpty
+                  ? batchesA.first.expiryDate
+                  : DateTime(2999);
+              final eb = batchesB.isNotEmpty
+                  ? batchesB.first.expiryDate
+                  : DateTime(2999);
+              cmp = ea.compareTo(eb);
+          }
+          return _ascending ? cmp : -cmp;
+        });
+
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+          children: [
+            // ── Greeting Header ────────────────────────────────────────
+            Text(
+              '${_greeting()}, ${widget.currentUser.name.isEmpty ? 'Pengguna' : widget.currentUser.name}',
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${widget.currentUser.roleLabel}  •  Pharmadex Apotek',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // ── Blind-count notice ─────────────────────────────────────
+            if (isBlindCount) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.softBlueBg(context),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: colorScheme.primary.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.visibility_off_outlined,
+                      size: 18,
+                      color: colorScheme.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        widget.currentUser.isManager
+                            ? 'Mode hitung buta (Opname) aktif untuk karyawan.'
+                            : 'Mode hitung buta aktif: jumlah stok sistem disembunyikan.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.primary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+
+            // ── Search bar ─────────────────────────────────────────────
+            SearchInputBar(
+              hintText: 'Cari obat, kemasan, atau barcode...',
+              onChanged: (v) => setState(() => _query = v.trim()),
+            ),
+            const SizedBox(height: 14),
+
+            // ── Blue Gradient Hero Card ────────────────────────────────
+            HeroBlueCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Total Stok Obat',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.85),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  hideCounts ? '•••' : formatNumber(totalUnits),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 32,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: -0.5,
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'unit',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.85),
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(
+                          Icons.inventory_2_rounded,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Divider(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    height: 1,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${_items.length} SKU aktif',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (widget.onOpenScanner != null)
+                        InkWell(
+                          onTap: widget.onOpenScanner,
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.qr_code_scanner_rounded,
+                                  color: Colors.white,
+                                  size: 14,
+                                ),
+                                SizedBox(width: 6),
+                                Text(
+                                  'Scan Barcode',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 14),
+
+            // ── 3 Stat Cards Row ───────────────────────────────────────
+            Row(
+              children: [
+                Expanded(
+                  child: _MiniStatCard(
+                    icon: Icons.schedule_rounded,
+                    iconColor: AppColors.warning,
+                    iconBg: AppColors.warningBg(context),
+                    value: hideCounts ? '•••' : '$nearExpiryBatches',
+                    label: 'Hampir\nExpired',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _MiniStatCard(
+                    icon: Icons.warning_amber_rounded,
+                    iconColor: AppColors.danger,
+                    iconBg: AppColors.dangerBg(context),
+                    value: hideCounts ? '•••' : '$expiredBatches',
+                    label: 'Sudah\nExpired',
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _MiniStatCard(
+                    icon: Icons.trending_down_rounded,
+                    iconColor: AppColors.danger,
+                    iconBg: AppColors.dangerBg(context),
+                    value: hideCounts ? '•••' : '$lowStockItems',
+                    label: 'Stok\nKritis',
+                  ),
+                ),
+              ],
+            ),
+
+            // ── Perlu Tindakan Section ─────────────────────────────────
+            if (actionItems.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Perlu Tindakan',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (widget.onNavigateToStock != null)
+                    TextButton(
+                      onPressed: widget.onNavigateToStock,
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: const Text('Lihat Semua ›'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Card(
+                child: Column(
+                  children: [
+                    for (
+                      int i = 0;
+                      i < actionItems.length && i < 4;
+                      i++
+                    ) ...[
+                      if (i > 0) const Divider(height: 1),
+                      _buildActionTile(
+                        context,
+                        actionItems[i],
+                        hideCounts: hideCounts,
+                        isBlindCount: isBlindCount,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+
+            // ── Stok Masuk Hari Ini Section ────────────────────────────
+            if (todayIncoming.isNotEmpty) ...[
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Stok Masuk Hari Ini',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    '${todayIncoming.length} transaksi',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Card(
+                child: Column(
+                  children: [
+                    for (
+                      int i = 0;
+                      i < todayIncoming.length && i < 4;
+                      i++
+                    ) ...[
+                      if (i > 0) const Divider(height: 1),
+                      _buildIncomingTile(
+                        context,
+                        todayIncoming[i],
+                        itemNames[todayIncoming[i].flow.itemId],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+
+            // ── Daftar Obat Ringkas dengan Categorized Sort ────────────
+            const SizedBox(height: 20),
+            Text(
+              'Daftar Obat',
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            CategorizedSortBar<_HomeSortBy>(
+              padding: EdgeInsets.zero,
+              options: const [
+                SortOption(value: _HomeSortBy.expiry, label: 'Expiry Terdekat'),
+                SortOption(value: _HomeSortBy.name, label: 'Nama Obat'),
+                SortOption(value: _HomeSortBy.stock, label: 'Total Stok'),
+              ],
+              selectedCategory: _sortBy,
+              ascending: _ascending,
+              onCategoryChanged: (v) => setState(() => _sortBy = v),
+              onDirectionChanged: (asc) => setState(() => _ascending = asc),
+            ),
+            const SizedBox(height: 10),
+
+            if (_loadingItems)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_itemsError != null)
+              Center(child: Text('Gagal memuat: $_itemsError'))
+            else if (filtered.isEmpty)
+              const Card(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: Text('Belum ada data obat di apotek.')),
+                ),
+              )
+            else
+              ...filtered.map((item) {
+                final batches = _batchesByItem[item.id] ?? const [];
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _DashboardItemCard(
+                    item: item,
+                    batches: batches,
+                    hideCounts: hideCounts,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => DetailPage(
+                          item: item,
+                          currentUser: widget.currentUser,
+                          isBlindCountActive: isBlindCount,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildActionTile(
+    BuildContext context,
+    _ActionItem entry, {
+    required bool hideCounts,
+    required bool isBlindCount,
+  }) {
+    final now = DateTime.now();
+    final Color iconColor;
+    final Color iconBg;
+    final String badgeText;
+    final Color badgeFg;
+    final Color badgeBg;
+    final IconData icon;
+
+    switch (entry.severity) {
+      case _ActionSeverity.expired:
+        icon = Icons.medication_rounded;
+        iconColor = AppColors.danger;
+        iconBg = AppColors.dangerBg(context);
+        badgeText = 'Expired';
+        badgeFg = AppColors.dangerFg(context);
+        badgeBg = AppColors.dangerBg(context);
+      case _ActionSeverity.nearExpiry:
+        icon = Icons.medication_liquid_rounded;
+        iconColor = AppColors.warning;
+        iconBg = AppColors.warningBg(context);
+        final daysLeft = entry.batch!.expiryDate.difference(now).inDays;
+        badgeText = '${daysLeft < 1 ? 1 : daysLeft} hari';
+        badgeFg = AppColors.warningFg(context);
+        badgeBg = AppColors.warningBg(context);
+      case _ActionSeverity.lowStock:
+        icon = Icons.inventory_2_outlined;
+        iconColor = AppColors.danger;
+        iconBg = AppColors.dangerBg(context);
+        badgeText = 'Stok Kritis';
+        badgeFg = AppColors.dangerFg(context);
+        badgeBg = AppColors.dangerBg(context);
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-      child: Row(
-        children: [
-          _StatChip(
-            label: 'Total Jenis',
-            value: widget.hideCounts ? '•••' : '$_totalItems',
-            icon: Icons.medication,
-            color: Theme.of(context).colorScheme.primary,
+    final unit = entry.item.unit.isEmpty ? 'unit' : entry.item.unit;
+    final subtitle = entry.severity == _ActionSeverity.lowStock
+        ? (hideCounts ? 'Stok menipis' : 'Sisa ${entry.total} $unit')
+        : 'Batch ${entry.batch!.name.isEmpty ? '-' : entry.batch!.name} • Exp ${DateFormat('dd MMM yyyy').format(entry.batch!.expiryDate)}';
+
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      leading: TintedIconBox(
+        icon: icon,
+        color: iconColor,
+        backgroundColor: iconBg,
+      ),
+      title: Text(
+        entry.item.name.isEmpty ? '(Tanpa Nama)' : entry.item.name,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+      ),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+      trailing: StatusBadge(
+        label: badgeText,
+        foregroundColor: badgeFg,
+        backgroundColor: badgeBg,
+      ),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => DetailPage(
+            item: entry.item,
+            currentUser: widget.currentUser,
+            isBlindCountActive: isBlindCount,
           ),
-          const SizedBox(width: 8),
-          _StatChip(
-            label: 'Hampir Exp.',
-            value: widget.hideCounts ? '•••' : '$nearExpiry',
-            icon: Icons.warning_amber_rounded,
-            color: Colors.orange,
-          ),
-          const SizedBox(width: 8),
-          _StatChip(
-            label: 'Kedaluwarsa',
-            value: widget.hideCounts ? '•••' : '$expired',
-            icon: Icons.dangerous_outlined,
-            color: Colors.red,
-          ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIncomingTile(
+    BuildContext context,
+    HistoryModel entry,
+    ItemModel? item,
+  ) {
+    final unit = (item?.unit.isNotEmpty ?? false) ? item!.unit : 'unit';
+    final name = (item?.name.isNotEmpty ?? false)
+        ? item!.name
+        : (entry.flow.desc.isNotEmpty ? entry.flow.desc : 'Obat');
+
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      leading: TintedIconBox(
+        icon: Icons.south_west_rounded,
+        color: AppColors.safe,
+        backgroundColor: AppColors.safeBg(context),
+      ),
+      title: Text(
+        name,
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+      ),
+      subtitle: Text(
+        'Diterima ${DateFormat('HH:mm').format(entry.flow.dateInitiated)}',
+        style: const TextStyle(fontSize: 12),
+      ),
+      trailing: StatusBadge(
+        label: '+${entry.flow.count} $unit',
+        foregroundColor: AppColors.safeFg(context),
+        backgroundColor: AppColors.safeBg(context),
       ),
     );
   }
 }
 
-class _StatChip extends StatelessWidget {
-  const _StatChip({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.color,
+enum _ActionSeverity { expired, nearExpiry, lowStock }
+
+class _ActionItem {
+  const _ActionItem({
+    required this.item,
+    required this.batch,
+    required this.total,
+    required this.severity,
   });
 
-  final String label;
-  final String value;
+  final ItemModel item;
+  final BatchModel? batch;
+  final int total;
+  final _ActionSeverity severity;
+}
+
+class _MiniStatCard extends StatelessWidget {
+  const _MiniStatCard({
+    required this.icon,
+    required this.iconColor,
+    required this.iconBg,
+    required this.value,
+    required this.label,
+  });
+
   final IconData icon;
-  final Color color;
+  final Color iconColor;
+  final Color iconBg;
+  final String value;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color.withValues(alpha: 0.3)),
-        ),
+    final colorScheme = Theme.of(context).colorScheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: color, size: 18),
-            const SizedBox(height: 4),
+            TintedIconBox(
+              icon: icon,
+              color: iconColor,
+              backgroundColor: iconBg,
+              size: 36,
+              iconSize: 18,
+              radius: 10,
+            ),
+            const SizedBox(height: 12),
             Text(
               value,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: color,
-                fontWeight: FontWeight.bold,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
             ),
+            const SizedBox(height: 2),
             Text(
               label,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: color.withValues(alpha: 0.85),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                height: 1.25,
               ),
             ),
           ],
@@ -328,133 +791,164 @@ class _StatChip extends StatelessWidget {
   }
 }
 
-// ─────────────────────── Item Card ──────────────────────────────────────────
-
-class _ItemCard extends StatelessWidget {
-  const _ItemCard({
+class _DashboardItemCard extends StatelessWidget {
+  const _DashboardItemCard({
     required this.item,
-    required this.batchService,
+    required this.batches,
     required this.hideCounts,
     required this.onTap,
   });
 
   final ItemModel item;
-  final BatchService batchService;
+  final List<BatchModel> batches;
   final bool hideCounts;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final unitLabel = item.unit.isEmpty ? 'unit' : item.unit;
+    final now = DateTime.now();
+    final soon = now.add(const Duration(days: 30));
+    final total = batches.fold<int>(0, (s, b) => s + b.count);
+    final unit = item.unit.isEmpty ? 'unit' : item.unit;
+    final nearest = batches.isNotEmpty ? batches.first : null;
 
-    return Card(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: StreamBuilder<List<BatchModel>>(
-            stream: batchService.watchBatches(item.id),
-            builder: (context, snap) {
-              final batches = snap.data ?? [];
-              final total = batches.fold<int>(0, (s, b) => s + b.count);
-              final now = DateTime.now();
-              final nearestExpiry = batches.isNotEmpty
-                  ? batches
-                        .reduce(
-                          (a, b) => a.expiryDate.isBefore(b.expiryDate) ? a : b,
-                        )
-                        .expiryDate
-                  : null;
+    final isExpired = nearest != null && nearest.expiryDate.isBefore(now);
+    final isNear =
+        nearest != null && !isExpired && nearest.expiryDate.isBefore(soon);
+    final isLow = total < 10;
 
-              final isExpired =
-                  nearestExpiry != null && nearestExpiry.isBefore(now);
-              final isNear =
-                  nearestExpiry != null &&
-                  !isExpired &&
-                  nearestExpiry.isBefore(now.add(const Duration(days: 30)));
+    final Color accent;
+    final Color iconBg;
+    final String statusLabel;
+    final Color statusFg;
+    if (isExpired) {
+      accent = AppColors.danger;
+      iconBg = AppColors.dangerBg(context);
+      statusLabel = 'Expired';
+      statusFg = AppColors.dangerFg(context);
+    } else if (isNear) {
+      accent = AppColors.warning;
+      iconBg = AppColors.warningBg(context);
+      statusLabel = 'Hampir Expired';
+      statusFg = AppColors.warningFg(context);
+    } else if (isLow) {
+      accent = AppColors.danger;
+      iconBg = AppColors.dangerBg(context);
+      statusLabel = 'Stok Kritis';
+      statusFg = AppColors.dangerFg(context);
+    } else {
+      accent = AppColors.safe;
+      iconBg = AppColors.safeBg(context);
+      statusLabel = 'Aman';
+      statusFg = AppColors.safeFg(context);
+    }
 
-              return Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: colorScheme.primaryContainer,
-                    child: Icon(
-                      Icons.medication,
-                      color: colorScheme.primary,
-                      size: 20,
+    return AccentCard(
+      accentColor: accent,
+      onTap: onTap,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TintedIconBox(
+            icon: Icons.medication_rounded,
+            color: accent,
+            backgroundColor: iconBg,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        item.name.isEmpty ? '(Tanpa Nama)' : item.name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
+                    const SizedBox(width: 6),
+                    StatusBadge(
+                      label: statusLabel,
+                      foregroundColor: statusFg,
+                      backgroundColor: iconBg,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  item.package.isEmpty ? unit : item.package,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${batches.length} batch aktif',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                  fontSize: 11,
+                                ),
+                          ),
+                          if (nearest != null)
+                            Text(
+                              'Exp ${DateFormat('dd MMM yyyy').format(nearest.expiryDate)}',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    fontSize: 11,
+                                    color: isExpired
+                                        ? AppColors.danger
+                                        : isNear
+                                        ? AppColors.warning
+                                        : colorScheme.onSurfaceVariant,
+                                    fontWeight: (isExpired || isNear)
+                                        ? FontWeight.w600
+                                        : null,
+                                  ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          item.name.isEmpty ? '(Tanpa Nama)' : item.name,
-                          style: Theme.of(context).textTheme.titleSmall
-                              ?.copyWith(fontWeight: FontWeight.w600),
+                          hideCounts ? '•••' : formatNumber(total),
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: isLow
+                                ? AppColors.danger
+                                : colorScheme.onSurface,
+                          ),
                         ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            Text(
-                              item.package.isEmpty ? item.unit : item.package,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            if (nearestExpiry != null) ...[
-                              const SizedBox(width: 6),
-                              const Text('•', style: TextStyle(fontSize: 10)),
-                              const SizedBox(width: 6),
-                              Text(
-                                'Exp: ${DateFormat('dd/MM/yyyy').format(nearestExpiry)}',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: isExpired
-                                          ? Colors.red
-                                          : isNear
-                                          ? Colors.orange
-                                          : null,
-                                      fontWeight: (isExpired || isNear)
-                                          ? FontWeight.w600
-                                          : null,
-                                    ),
-                              ),
-                            ],
-                          ],
+                        Text(
+                          unit,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        hideCounts ? '•••' : '$total',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.primary,
-                        ),
-                      ),
-                      Text(
-                        unitLabel,
-                        style: Theme.of(context).textTheme.labelSmall,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    Icons.chevron_right,
-                    color: colorScheme.onSurfaceVariant,
-                    size: 20,
-                  ),
-                ],
-              );
-            },
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

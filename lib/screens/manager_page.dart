@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:pharmadex/models/batch_model.dart';
@@ -11,9 +13,14 @@ import 'package:pharmadex/services/item_service.dart';
 import 'package:pharmadex/services/stock_service.dart';
 import 'package:pharmadex/services/supplier_service.dart';
 import 'package:pharmadex/services/user_service.dart';
+import 'package:pharmadex/theme/app_colors.dart';
+import 'package:pharmadex/widgets/design_components.dart';
+import 'package:pharmadex/widgets/item_form_dialog.dart';
+import 'package:pharmadex/widgets/sort_bar.dart';
 
-/// Panel Manajer – row 2 col 3 of rough_sketches.png
-/// Realtime management for items, suppliers, stock corrections, users, and blind count.
+/// Panel Manajer – terinspirasi dari frame "Owner Dashboard" di Best Design.
+/// Menampilkan ringkasan aset & estimasi kerugian expired secara realtime,
+/// kelola obat, pemasok, koreksi batch menyeluruh, kelola pengguna, dan blind count.
 class ManagerPage extends StatelessWidget {
   ManagerPage({
     super.key,
@@ -44,18 +51,23 @@ class ManagerPage extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        // ── Manager profile card ───────────────────────────────────
+        // ── Manager profile header ─────────────────────────────────
         Card(
           child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: colorScheme.primaryContainer,
-              child: Icon(Icons.shield, color: colorScheme.primary),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 6,
+            ),
+            leading: TintedIconBox(
+              icon: Icons.shield_rounded,
+              color: colorScheme.primary,
+              backgroundColor: AppColors.softBlueBg(context),
             ),
             title: Text(
               currentUser.name.isEmpty ? 'Manajer' : currentUser.name,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: const TextStyle(fontWeight: FontWeight.w700),
             ),
             subtitle: Text(
               currentUser.contact.isEmpty
@@ -65,44 +77,92 @@ class ManagerPage extends StatelessWidget {
           ),
         ),
 
+        const SizedBox(height: 12),
+
+        // ── Owner Asset + Expired Loss Summary (realtime) ──────────
+        _OwnerMetricsSection(
+          itemService: _itemService,
+          batchService: _batchService,
+        ),
+
         const SizedBox(height: 16),
 
         // ── Management actions ─────────────────────────────────────
+        Text(
+          'Manajemen Apotek',
+          style: Theme.of(
+            context,
+          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
         Card(
           child: Column(
             children: [
               ListTile(
-                leading: Icon(Icons.medication, color: colorScheme.primary),
-                title: const Text('Kelola Data Obat'),
+                leading: TintedIconBox(
+                  icon: Icons.medication_rounded,
+                  color: colorScheme.primary,
+                  backgroundColor: AppColors.softBlueBg(context),
+                  size: 38,
+                  iconSize: 19,
+                ),
+                title: const Text(
+                  'Kelola Data Obat',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 subtitle: const Text('Tambah, ubah, atau hapus item obat'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _openManageItems(context),
               ),
               const Divider(height: 1),
               ListTile(
-                leading: Icon(
-                  Icons.local_shipping_outlined,
-                  color: colorScheme.primary,
+                leading: TintedIconBox(
+                  icon: Icons.local_shipping_outlined,
+                  color: AppColors.safe,
+                  backgroundColor: AppColors.safeBg(context),
+                  size: 38,
+                  iconSize: 19,
                 ),
-                title: const Text('Kelola Data Pemasok'),
+                title: const Text(
+                  'Kelola Data Pemasok',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 subtitle: const Text('Tambah, ubah, atau hapus pemasok'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _openManageSuppliers(context),
               ),
               const Divider(height: 1),
               ListTile(
-                leading: Icon(Icons.tune, color: colorScheme.primary),
-                title: const Text('Koreksi Stok Batch'),
+                leading: TintedIconBox(
+                  icon: Icons.tune_rounded,
+                  color: AppColors.warning,
+                  backgroundColor: AppColors.warningBg(context),
+                  size: 38,
+                  iconSize: 19,
+                ),
+                title: const Text(
+                  'Koreksi Stok Batch',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 subtitle: const Text(
-                  'Perbaiki kesalahan pencatatan stok karyawan',
+                  'Ubah seluruh detail batch dan perbaiki kesalahan pencatatan',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _showStockCorrectionSheet(context),
               ),
               const Divider(height: 1),
               ListTile(
-                leading: Icon(Icons.people, color: colorScheme.primary),
-                title: const Text('Kelola Pengguna'),
+                leading: TintedIconBox(
+                  icon: Icons.people_outline_rounded,
+                  color: colorScheme.primary,
+                  backgroundColor: AppColors.softBlueBg(context),
+                  size: 38,
+                  iconSize: 19,
+                ),
+                title: const Text(
+                  'Kelola Pengguna',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
                 subtitle: const Text(
                   'Promosikan tamu ke karyawan atau cabut akses karyawan',
                 ),
@@ -144,11 +204,12 @@ class ManagerPage extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => _StockCorrectionSheet(
+      builder: (_) => BatchCorrectionSheet(
         itemService: _itemService,
         batchService: _batchService,
+        supplierService: _supplierService,
         stockService: _stockService,
         managerUid: currentUser.uid,
       ),
@@ -160,11 +221,11 @@ class ManagerPage extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (_) => DraggableScrollableSheet(
         expand: false,
-        initialChildSize: 0.7,
+        initialChildSize: 0.72,
         maxChildSize: 0.92,
         builder: (ctx, controller) => _UsersSheet(
           userService: _userService,
@@ -172,6 +233,216 @@ class ManagerPage extends StatelessWidget {
           currentManagerUid: currentUser.uid,
         ),
       ),
+    );
+  }
+}
+
+// ─────────────────────── Owner Metrics Section (Best Design) ────────────────
+
+class _OwnerMetricsSection extends StatefulWidget {
+  const _OwnerMetricsSection({
+    required this.itemService,
+    required this.batchService,
+  });
+
+  final ItemService itemService;
+  final BatchService batchService;
+
+  @override
+  State<_OwnerMetricsSection> createState() => _OwnerMetricsSectionState();
+}
+
+class _OwnerMetricsSectionState extends State<_OwnerMetricsSection> {
+  StreamSubscription<List<ItemModel>>? _itemSub;
+  final Map<String, StreamSubscription<List<BatchModel>>> _batchSubs = {};
+  final Map<String, List<BatchModel>> _batchesByItem = {};
+  int _skuCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    try {
+      _itemSub = widget.itemService.watchItems().listen(
+        _onItemsChanged,
+        onError: (_) {},
+      );
+    } catch (_) {
+      // Aman saat widget test belum menginisialisasi Firebase untuk ItemService
+    }
+  }
+
+  void _onItemsChanged(List<ItemModel> items) {
+    final activeIds = items.map((i) => i.id).toSet();
+    final removed = _batchSubs.keys
+        .where((id) => !activeIds.contains(id))
+        .toList();
+    for (final id in removed) {
+      _batchSubs.remove(id)?.cancel();
+      _batchesByItem.remove(id);
+    }
+    for (final item in items) {
+      if (_batchSubs.containsKey(item.id)) continue;
+      _batchSubs[item.id] = widget.batchService.watchBatches(item.id).listen(
+        (batches) {
+          if (!mounted) return;
+          setState(() => _batchesByItem[item.id] = batches);
+        },
+        onError: (_) {},
+      );
+    }
+    if (mounted) setState(() => _skuCount = items.length);
+  }
+
+  @override
+  void dispose() {
+    _itemSub?.cancel();
+    for (final sub in _batchSubs.values) {
+      sub.cancel();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final soon = now.add(const Duration(days: 30));
+
+    int totalAsset = 0;
+    int expiredLoss = 0;
+    int expiredCount = 0;
+    int nearCount = 0;
+
+    for (final batches in _batchesByItem.values) {
+      for (final b in batches) {
+        totalAsset += b.totalPurchasePrice;
+        if (b.expiryDate.isBefore(now)) {
+          expiredCount++;
+          expiredLoss += b.totalPurchasePrice;
+        } else if (b.expiryDate.isBefore(soon)) {
+          nearCount++;
+        }
+      }
+    }
+
+    return Column(
+      children: [
+        HeroBlueCard(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Total Aset Persediaan',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      fontSize: 13,
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.inventory_2_rounded,
+                      color: Colors.white,
+                      size: 18,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                formatRupiah(totalAsset),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Divider(color: Colors.white.withValues(alpha: 0.2), height: 1),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Nilai persediaan aktif',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.8),
+                      fontSize: 12,
+                    ),
+                  ),
+                  Text(
+                    '$_skuCount SKU',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.dangerBg(context),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppColors.danger.withValues(alpha: 0.25),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Estimasi Kerugian Expired',
+                    style: TextStyle(
+                      color: AppColors.dangerFg(context),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    color: AppColors.dangerFg(context),
+                    size: 20,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                formatRupiah(expiredLoss),
+                style: TextStyle(
+                  color: AppColors.dangerFg(context),
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '$expiredCount batch sudah expired  •  $nearCount hampir expired',
+                style: TextStyle(
+                  color: AppColors.dangerFg(context).withValues(alpha: 0.85),
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -219,7 +490,10 @@ class _BlindCountCardState extends State<_BlindCountCard> {
               Icons.visibility_off_outlined,
               color: isBlindCount ? colorScheme.primary : null,
             ),
-            title: const Text('Mode Hitung Buta (Opname)'),
+            title: const Text(
+              'Mode Hitung Buta (Opname)',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
             subtitle: Text(
               isBlindCount
                   ? 'Aktif – jumlah stok disembunyikan dari karyawan'
@@ -239,6 +513,8 @@ class _BlindCountCardState extends State<_BlindCountCard> {
 
 // ─────────────────────── Manage Items Page ──────────────────────────────────
 
+enum _ManageItemSortBy { name, package, unit }
+
 class _ManageItemsPage extends StatefulWidget {
   const _ManageItemsPage({required this.itemService});
 
@@ -250,87 +526,16 @@ class _ManageItemsPage extends StatefulWidget {
 
 class _ManageItemsPageState extends State<_ManageItemsPage> {
   String _query = '';
+  _ManageItemSortBy _sortBy = _ManageItemSortBy.name;
+  bool _ascending = true;
+  late final Stream<List<ItemModel>> _itemsStream = widget.itemService
+      .watchItems();
 
   Future<void> _showItemForm({ItemModel? existing}) async {
-    final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final packageCtrl = TextEditingController(text: existing?.package ?? '');
-    final unitCtrl = TextEditingController(text: existing?.unit ?? '');
-    final descCtrl = TextEditingController(text: existing?.desc ?? '');
+    final result = await showItemFormDialog(context, existing: existing);
+    if (result == null || !mounted) return;
 
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(existing == null ? 'Tambah Obat Baru' : 'Ubah Data Obat'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Obat *',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: packageCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Kemasan / Bentuk (mis. Tablet, Sirup)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: unitCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Satuan (mis. strip, botol, pcs)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: descCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Deskripsi',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
-    );
-
-    if (saved != true || !mounted) {
-      nameCtrl.dispose();
-      packageCtrl.dispose();
-      unitCtrl.dispose();
-      descCtrl.dispose();
-      return;
-    }
-
-    final name = nameCtrl.text.trim();
-    final pkg = packageCtrl.text.trim();
-    final unit = unitCtrl.text.trim();
-    final desc = descCtrl.text.trim();
-    nameCtrl.dispose();
-    packageCtrl.dispose();
-    unitCtrl.dispose();
-    descCtrl.dispose();
-
-    if (name.isEmpty) {
+    if (result.name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Nama obat tidak boleh kosong.')),
       );
@@ -338,22 +543,25 @@ class _ManageItemsPageState extends State<_ManageItemsPage> {
     }
 
     try {
+      final unit = result.unit.isEmpty ? 'unit' : result.unit;
       if (existing == null) {
         await widget.itemService.createItem(
           ItemModel(
             id: '',
-            name: name,
-            desc: desc,
-            package: pkg,
-            unit: unit.isEmpty ? 'unit' : unit,
+            name: result.name,
+            desc: result.desc,
+            package: result.package,
+            unit: unit,
+            barcode: result.barcode,
           ),
         );
       } else {
         await widget.itemService.updateItem(existing.id, {
-          'name': name,
-          'desc': desc,
-          'package': pkg,
-          'unit': unit.isEmpty ? 'unit' : unit,
+          'name': result.name,
+          'desc': result.desc,
+          'package': result.package,
+          'unit': unit,
+          'barcode': result.barcode,
         });
       }
       if (mounted) {
@@ -361,8 +569,8 @@ class _ManageItemsPageState extends State<_ManageItemsPage> {
           SnackBar(
             content: Text(
               existing == null
-                  ? 'Obat "$name" berhasil ditambahkan.'
-                  : 'Data obat "$name" berhasil diperbarui.',
+                  ? 'Obat "${result.name}" berhasil ditambahkan.'
+                  : 'Data obat "${result.name}" berhasil diperbarui.',
             ),
           ),
         );
@@ -429,20 +637,26 @@ class _ManageItemsPageState extends State<_ManageItemsPage> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: TextField(
-              decoration: const InputDecoration(
-                hintText: 'Cari nama atau kemasan obat...',
-                prefixIcon: Icon(Icons.search, size: 20),
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: SearchInputBar(
+              hintText: 'Cari nama, kemasan, atau barcode...',
               onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
             ),
           ),
+          CategorizedSortBar<_ManageItemSortBy>(
+            options: const [
+              SortOption(value: _ManageItemSortBy.name, label: 'Nama Obat'),
+              SortOption(value: _ManageItemSortBy.package, label: 'Kemasan'),
+              SortOption(value: _ManageItemSortBy.unit, label: 'Satuan'),
+            ],
+            selectedCategory: _sortBy,
+            ascending: _ascending,
+            onCategoryChanged: (v) => setState(() => _sortBy = v),
+            onDirectionChanged: (asc) => setState(() => _ascending = asc),
+          ),
           Expanded(
             child: StreamBuilder<List<ItemModel>>(
-              stream: widget.itemService.watchItems(),
+              stream: _itemsStream,
               builder: (context, snap) {
                 if (snap.connectionState == ConnectionState.waiting &&
                     !snap.hasData) {
@@ -457,28 +671,43 @@ class _ManageItemsPageState extends State<_ManageItemsPage> {
                 final items = (snap.data ?? []).where((item) {
                   if (_query.isEmpty) return true;
                   return item.name.toLowerCase().contains(_query) ||
-                      item.package.toLowerCase().contains(_query);
+                      item.package.toLowerCase().contains(_query) ||
+                      item.barcode.toLowerCase().contains(_query);
                 }).toList();
+
+                items.sort((a, b) {
+                  final cmp = switch (_sortBy) {
+                    _ManageItemSortBy.name => a.name.toLowerCase().compareTo(
+                      b.name.toLowerCase(),
+                    ),
+                    _ManageItemSortBy.package => a.package
+                        .toLowerCase()
+                        .compareTo(b.package.toLowerCase()),
+                    _ManageItemSortBy.unit => a.unit.toLowerCase().compareTo(
+                      b.unit.toLowerCase(),
+                    ),
+                  };
+                  return _ascending ? cmp : -cmp;
+                });
 
                 if (items.isEmpty) {
                   return const Center(child: Text('Belum ada data obat.'));
                 }
 
                 return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 80),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 84),
                   itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final item = items[index];
                     return Card(
                       child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: colorScheme.primaryContainer,
-                          child: Icon(
-                            Icons.medication,
-                            color: colorScheme.primary,
-                            size: 20,
-                          ),
+                        leading: TintedIconBox(
+                          icon: Icons.medication_rounded,
+                          color: colorScheme.primary,
+                          backgroundColor: AppColors.softBlueBg(context),
+                          size: 40,
+                          iconSize: 20,
                         ),
                         title: Text(
                           item.name.isEmpty ? '(Tanpa Nama)' : item.name,
@@ -488,6 +717,7 @@ class _ManageItemsPageState extends State<_ManageItemsPage> {
                           [
                             if (item.package.isNotEmpty) item.package,
                             if (item.unit.isNotEmpty) 'Satuan: ${item.unit}',
+                            if (item.barcode.isNotEmpty) item.barcode,
                           ].join('  •  '),
                         ),
                         trailing: PopupMenuButton<String>(
@@ -540,6 +770,122 @@ class _ManageItemsPageState extends State<_ManageItemsPage> {
 
 // ─────────────────────── Manage Suppliers Page ──────────────────────────────
 
+enum _ManageSupplierSortBy { name, type, location }
+
+class _SupplierFormResult {
+  const _SupplierFormResult({
+    required this.name,
+    required this.type,
+    required this.location,
+    required this.desc,
+  });
+
+  final String name;
+  final String type;
+  final String location;
+  final String desc;
+}
+
+class _SupplierFormDialog extends StatefulWidget {
+  const _SupplierFormDialog({this.existing});
+
+  final SupplierModel? existing;
+
+  @override
+  State<_SupplierFormDialog> createState() => _SupplierFormDialogState();
+}
+
+class _SupplierFormDialogState extends State<_SupplierFormDialog> {
+  late final TextEditingController _nameCtrl = TextEditingController(
+    text: widget.existing?.name ?? '',
+  );
+  late final TextEditingController _typeCtrl = TextEditingController(
+    text: widget.existing?.type ?? '',
+  );
+  late final TextEditingController _locCtrl = TextEditingController(
+    text: widget.existing?.location ?? '',
+  );
+  late final TextEditingController _descCtrl = TextEditingController(
+    text: widget.existing?.desc ?? '',
+  );
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _typeCtrl.dispose();
+    _locCtrl.dispose();
+    _descCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    Navigator.pop(
+      context,
+      _SupplierFormResult(
+        name: _nameCtrl.text.trim(),
+        type: _typeCtrl.text.trim(),
+        location: _locCtrl.text.trim(),
+        desc: _descCtrl.text.trim(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        widget.existing == null ? 'Tambah Pemasok Baru' : 'Ubah Data Pemasok',
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Nama Pemasok *',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _typeCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Jenis (mis. Distributor, PBF)',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _locCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Lokasi / Alamat',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _descCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Deskripsi',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('Simpan')),
+      ],
+    );
+  }
+}
+
 class _ManageSuppliersPage extends StatefulWidget {
   const _ManageSuppliersPage({required this.supplierService});
 
@@ -551,89 +897,21 @@ class _ManageSuppliersPage extends StatefulWidget {
 
 class _ManageSuppliersPageState extends State<_ManageSuppliersPage> {
   String _query = '';
+  _ManageSupplierSortBy _sortBy = _ManageSupplierSortBy.name;
+  bool _ascending = true;
+  late final Stream<List<SupplierModel>> _suppliersStream = widget
+      .supplierService
+      .watchSuppliers();
 
   Future<void> _showSupplierForm({SupplierModel? existing}) async {
-    final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final typeCtrl = TextEditingController(text: existing?.type ?? '');
-    final locCtrl = TextEditingController(text: existing?.location ?? '');
-    final descCtrl = TextEditingController(text: existing?.desc ?? '');
-
-    final saved = await showDialog<bool>(
+    final result = await showDialog<_SupplierFormResult>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          existing == null ? 'Tambah Pemasok Baru' : 'Ubah Data Pemasok',
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Pemasok *',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: typeCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Jenis (mis. Distributor, PBF)',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: locCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Lokasi / Alamat',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: descCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Deskripsi',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Simpan'),
-          ),
-        ],
-      ),
+      builder: (_) => _SupplierFormDialog(existing: existing),
     );
 
-    if (saved != true || !mounted) {
-      nameCtrl.dispose();
-      typeCtrl.dispose();
-      locCtrl.dispose();
-      descCtrl.dispose();
-      return;
-    }
+    if (result == null || !mounted) return;
 
-    final name = nameCtrl.text.trim();
-    final type = typeCtrl.text.trim();
-    final loc = locCtrl.text.trim();
-    final desc = descCtrl.text.trim();
-    nameCtrl.dispose();
-    typeCtrl.dispose();
-    locCtrl.dispose();
-    descCtrl.dispose();
-
-    if (name.isEmpty) {
+    if (result.name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Nama pemasok tidak boleh kosong.')),
       );
@@ -645,18 +923,18 @@ class _ManageSuppliersPageState extends State<_ManageSuppliersPage> {
         await widget.supplierService.createSupplier(
           SupplierModel(
             id: '',
-            name: name,
-            desc: desc,
-            type: type,
-            location: loc,
+            name: result.name,
+            desc: result.desc,
+            type: result.type,
+            location: result.location,
           ),
         );
       } else {
         await widget.supplierService.updateSupplier(existing.id, {
-          'name': name,
-          'desc': desc,
-          'type': type,
-          'location': loc,
+          'name': result.name,
+          'desc': result.desc,
+          'type': result.type,
+          'location': result.location,
         });
       }
       if (mounted) {
@@ -664,8 +942,8 @@ class _ManageSuppliersPageState extends State<_ManageSuppliersPage> {
           SnackBar(
             content: Text(
               existing == null
-                  ? 'Pemasok "$name" berhasil ditambahkan.'
-                  : 'Data pemasok "$name" berhasil diperbarui.',
+                  ? 'Pemasok "${result.name}" berhasil ditambahkan.'
+                  : 'Data pemasok "${result.name}" berhasil diperbarui.',
             ),
           ),
         );
@@ -732,20 +1010,32 @@ class _ManageSuppliersPageState extends State<_ManageSuppliersPage> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-            child: TextField(
-              decoration: const InputDecoration(
-                hintText: 'Cari nama atau lokasi pemasok...',
-                prefixIcon: Icon(Icons.search, size: 20),
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: SearchInputBar(
+              hintText: 'Cari nama atau lokasi pemasok...',
               onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
             ),
           ),
+          CategorizedSortBar<_ManageSupplierSortBy>(
+            options: const [
+              SortOption(
+                value: _ManageSupplierSortBy.name,
+                label: 'Nama Pemasok',
+              ),
+              SortOption(value: _ManageSupplierSortBy.type, label: 'Jenis'),
+              SortOption(
+                value: _ManageSupplierSortBy.location,
+                label: 'Lokasi',
+              ),
+            ],
+            selectedCategory: _sortBy,
+            ascending: _ascending,
+            onCategoryChanged: (v) => setState(() => _sortBy = v),
+            onDirectionChanged: (asc) => setState(() => _ascending = asc),
+          ),
           Expanded(
             child: StreamBuilder<List<SupplierModel>>(
-              stream: widget.supplierService.watchSuppliers(),
+              stream: _suppliersStream,
               builder: (context, snap) {
                 if (snap.connectionState == ConnectionState.waiting &&
                     !snap.hasData) {
@@ -764,25 +1054,39 @@ class _ManageSuppliersPageState extends State<_ManageSuppliersPage> {
                       s.type.toLowerCase().contains(_query);
                 }).toList();
 
+                suppliers.sort((a, b) {
+                  final cmp = switch (_sortBy) {
+                    _ManageSupplierSortBy.name => a.name
+                        .toLowerCase()
+                        .compareTo(b.name.toLowerCase()),
+                    _ManageSupplierSortBy.type => a.type
+                        .toLowerCase()
+                        .compareTo(b.type.toLowerCase()),
+                    _ManageSupplierSortBy.location => a.location
+                        .toLowerCase()
+                        .compareTo(b.location.toLowerCase()),
+                  };
+                  return _ascending ? cmp : -cmp;
+                });
+
                 if (suppliers.isEmpty) {
                   return const Center(child: Text('Belum ada data pemasok.'));
                 }
 
                 return ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 80),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 84),
                   itemCount: suppliers.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final s = suppliers[index];
                     return Card(
                       child: ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: colorScheme.primaryContainer,
-                          child: Icon(
-                            Icons.local_shipping_outlined,
-                            color: colorScheme.primary,
-                            size: 20,
-                          ),
+                        leading: TintedIconBox(
+                          icon: Icons.local_shipping_outlined,
+                          color: colorScheme.primary,
+                          backgroundColor: AppColors.softBlueBg(context),
+                          size: 40,
+                          iconSize: 20,
                         ),
                         title: Text(
                           s.name.isEmpty ? '(Tanpa Nama)' : s.name,
@@ -842,60 +1146,144 @@ class _ManageSuppliersPageState extends State<_ManageSuppliersPage> {
   }
 }
 
-// ─────────────────────── Stock Correction Sheet ─────────────────────────────
+// ─────────────────────── Full Managerial Batch Correction Sheet ─────────────
 
-class _StockCorrectionSheet extends StatefulWidget {
-  const _StockCorrectionSheet({
+/// Lembar koreksi batch penuh khusus manajer:
+/// dapat mengubah seluruh data batch (nama, jumlah, pemasok, harga, tanggal masuk,
+/// tanggal kedaluwarsa) serta tanggal pencatatan koreksi & alasan wajib.
+class BatchCorrectionSheet extends StatefulWidget {
+  const BatchCorrectionSheet({
+    super.key,
     required this.itemService,
     required this.batchService,
+    required this.supplierService,
     required this.stockService,
     required this.managerUid,
+    this.initialItemId,
+    this.initialBatch,
   });
 
   final ItemService itemService;
   final BatchService batchService;
+  final SupplierService supplierService;
   final StockService stockService;
   final String managerUid;
+  final String? initialItemId;
+  final BatchModel? initialBatch;
 
   @override
-  State<_StockCorrectionSheet> createState() => _StockCorrectionSheetState();
+  State<BatchCorrectionSheet> createState() => _BatchCorrectionSheetState();
 }
 
-class _StockCorrectionSheetState extends State<_StockCorrectionSheet> {
+class _BatchCorrectionSheetState extends State<BatchCorrectionSheet> {
+  late final Stream<List<ItemModel>> _itemsStream = widget.itemService
+      .watchItems();
+  late final Stream<List<SupplierModel>> _suppliersStream = widget
+      .supplierService
+      .watchSuppliers();
+  Stream<List<BatchModel>>? _batchesStream;
+
   String? _selectedItemId;
   String? _selectedBatchId;
-  bool _isAddition = true;
-  final _qtyCtrl = TextEditingController();
+  int _originalCount = 0;
+
+  final _nameCtrl = TextEditingController();
+  final _countCtrl = TextEditingController();
+  final _priceCtrl = TextEditingController();
   final _reasonCtrl = TextEditingController();
+
+  String _supplierId = '';
+  DateTime _dateArrived = DateTime.now();
+  DateTime _expiryDate = DateTime.now().add(const Duration(days: 365));
+  DateTime _correctionDate = DateTime.now();
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    _selectedItemId = widget.initialItemId;
+    if (_selectedItemId != null) {
+      _batchesStream = widget.batchService.watchBatches(
+        _selectedItemId!,
+        includeZeroCount: true,
+      );
+    }
+    if (widget.initialBatch != null) {
+      _populateFromBatch(widget.initialBatch!);
+    }
+  }
+
+  void _populateFromBatch(BatchModel batch) {
+    _selectedBatchId = batch.id;
+    _originalCount = batch.count;
+    _nameCtrl.text = batch.name;
+    _countCtrl.text = '${batch.count}';
+    _priceCtrl.text = '${batch.totalPurchasePrice}';
+    _supplierId = batch.supplierId;
+    _dateArrived = batch.dateArrived;
+    _expiryDate = batch.expiryDate;
+  }
+
+  @override
   void dispose() {
-    _qtyCtrl.dispose();
+    _nameCtrl.dispose();
+    _countCtrl.dispose();
+    _priceCtrl.dispose();
     _reasonCtrl.dispose();
     super.dispose();
   }
 
+  Future<void> _pickDate({
+    required DateTime current,
+    required ValueChanged<DateTime> onPicked,
+  }) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null && mounted) {
+      onPicked(
+        DateTime(
+          picked.year,
+          picked.month,
+          picked.day,
+          current.hour,
+          current.minute,
+        ),
+      );
+    }
+  }
+
   Future<void> _submit() async {
+    final messenger = ScaffoldMessenger.of(context);
     final itemId = _selectedItemId;
     final batchId = _selectedBatchId;
-    final qty = int.tryParse(_qtyCtrl.text.trim()) ?? 0;
+    final newCount = int.tryParse(_countCtrl.text.trim());
+    final totalPrice = int.tryParse(_priceCtrl.text.trim()) ?? 0;
     final reason = _reasonCtrl.text.trim();
 
     if (itemId == null || batchId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(content: Text('Pilih obat dan batch terlebih dahulu.')),
       );
       return;
     }
-    if (qty <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Jumlah perubahan harus lebih dari 0.')),
+    if (newCount == null || newCount < 0) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Jumlah stok harus angka 0 atau lebih.')),
+      );
+      return;
+    }
+    if (totalPrice < 0) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Harga pembelian tidak boleh negatif.')),
       );
       return;
     }
     if (reason.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         const SnackBar(content: Text('Alasan koreksi wajib diisi.')),
       );
       return;
@@ -903,22 +1291,28 @@ class _StockCorrectionSheetState extends State<_StockCorrectionSheet> {
 
     setState(() => _saving = true);
     try {
-      await widget.stockService.correctStock(
+      await widget.stockService.correctBatch(
         itemId: itemId,
         batchId: batchId,
-        delta: _isAddition ? qty : -qty,
         managerUid: widget.managerUid,
         reason: reason,
+        name: _nameCtrl.text.trim(),
+        newCount: newCount,
+        expiryDate: _expiryDate,
+        dateArrived: _dateArrived,
+        supplierId: _supplierId,
+        totalPurchasePrice: totalPrice,
+        dateInitiated: _correctionDate,
       );
       if (mounted) {
         Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Koreksi stok berhasil dicatat.')),
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Koreksi batch berhasil disimpan.')),
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        messenger.showSnackBar(
           SnackBar(content: Text('Gagal melakukan koreksi: $e')),
         );
       }
@@ -929,6 +1323,10 @@ class _StockCorrectionSheetState extends State<_StockCorrectionSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final fmt = DateFormat('dd/MM/yyyy');
+    final parsedCount = int.tryParse(_countCtrl.text.trim());
+    final delta = parsedCount != null ? parsedCount - _originalCount : 0;
+
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -941,136 +1339,265 @@ class _StockCorrectionSheetState extends State<_StockCorrectionSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Koreksi Stok Batch',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 16),
-            StreamBuilder<List<ItemModel>>(
-              stream: widget.itemService.watchItems(),
-              builder: (context, itemSnap) {
-                final items = itemSnap.data ?? [];
-                final validItemId =
-                    items.any((i) => i.id == _selectedItemId)
-                    ? _selectedItemId
-                    : null;
-
-                return DropdownButtonFormField<String>(
-                  initialValue: validItemId,
-                  decoration: const InputDecoration(
-                    labelText: 'Pilih Obat',
-                    border: OutlineInputBorder(),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Koreksi Batch (Manajer)',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
-                  items: items
-                      .map(
-                        (i) => DropdownMenuItem(
-                          value: i.id,
-                          child: Text(i.name.isEmpty ? i.id : i.name),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) => setState(() {
-                    _selectedItemId = v;
-                    _selectedBatchId = null;
-                  }),
-                );
-              },
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Tutup',
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
-            if (_selectedItemId != null) ...[
-              StreamBuilder<List<BatchModel>>(
-                stream: widget.batchService.watchBatches(
-                  _selectedItemId!,
-                  includeZeroCount: true,
-                ),
-                builder: (context, batchSnap) {
-                  final batches = batchSnap.data ?? [];
-                  final validBatchId =
-                      batches.any((b) => b.id == _selectedBatchId)
-                      ? _selectedBatchId
+
+            if (widget.initialBatch == null) ...[
+              StreamBuilder<List<ItemModel>>(
+                stream: _itemsStream,
+                builder: (context, itemSnap) {
+                  final items = itemSnap.data ?? [];
+                  final validItemId = items.any((i) => i.id == _selectedItemId)
+                      ? _selectedItemId
                       : null;
 
-                  if (batches.isEmpty) {
-                    return const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                      child: Text('Obat ini belum memiliki batch.'),
-                    );
-                  }
-
                   return DropdownButtonFormField<String>(
-                    initialValue: validBatchId,
+                    key: ValueKey('item_$validItemId'),
+                    initialValue: validItemId,
+                    isExpanded: true,
                     decoration: const InputDecoration(
-                      labelText: 'Pilih Batch',
+                      labelText: 'Pilih Obat',
                       border: OutlineInputBorder(),
                     ),
-                    items: batches.map((b) {
-                      final label = b.name.isEmpty ? b.id : b.name;
-                      final exp = DateFormat('dd/MM/yy').format(b.expiryDate);
-                      return DropdownMenuItem(
-                        value: b.id,
-                        child: Text('$label (Stok: ${b.count} • Exp: $exp)'),
-                      );
-                    }).toList(),
-                    onChanged: (v) => setState(() => _selectedBatchId = v),
+                    items: items
+                        .map(
+                          (i) => DropdownMenuItem(
+                            value: i.id,
+                            child: Text(
+                              i.name.isEmpty ? i.id : i.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      setState(() {
+                        _selectedItemId = v;
+                        _selectedBatchId = null;
+                        _batchesStream = v == null
+                            ? null
+                            : widget.batchService.watchBatches(
+                                v,
+                                includeZeroCount: true,
+                              );
+                      });
+                    },
                   );
                 },
               ),
               const SizedBox(height: 12),
+              if (_batchesStream != null) ...[
+                StreamBuilder<List<BatchModel>>(
+                  stream: _batchesStream,
+                  builder: (context, batchSnap) {
+                    final batches = batchSnap.data ?? [];
+                    final validBatchId =
+                        batches.any((b) => b.id == _selectedBatchId)
+                        ? _selectedBatchId
+                        : null;
+
+                    if (batches.isEmpty) {
+                      return const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Text('Obat ini belum memiliki batch.'),
+                      );
+                    }
+
+                    return DropdownButtonFormField<String>(
+                      key: ValueKey('batch_${_selectedItemId}_$validBatchId'),
+                      initialValue: validBatchId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Pilih Batch',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: batches.map((b) {
+                        final label = b.name.isEmpty ? b.id : b.name;
+                        final exp = DateFormat('dd/MM/yy').format(b.expiryDate);
+                        return DropdownMenuItem(
+                          value: b.id,
+                          child: Text(
+                            '$label (Stok: ${b.count} • Exp: $exp)',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (v) {
+                        if (v == null) return;
+                        final chosen = batches.firstWhere((b) => b.id == v);
+                        setState(() => _populateFromBatch(chosen));
+                      },
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
             ],
-            SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(
-                    value: true,
-                    label: Text('Tambah (+)'),
-                    icon: Icon(Icons.add),
+
+            if (_selectedBatchId != null) ...[
+              TextField(
+                controller: _nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Nama Batch',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _countCtrl,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: 'Jumlah Stok',
+                        helperText:
+                            'Awal: $_originalCount (${delta >= 0 ? '+$delta' : '$delta'})',
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
                   ),
-                  ButtonSegment(
-                    value: false,
-                    label: Text('Kurangi (-)'),
-                    icon: Icon(Icons.remove),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      controller: _priceCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Harga Total (Rp)',
+                        helperText: ' ',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
                   ),
                 ],
-                selected: {_isAddition},
-                onSelectionChanged: (sel) =>
-                    setState(() => _isAddition = sel.first),
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _qtyCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Jumlah Perubahan',
-                border: OutlineInputBorder(),
+              const SizedBox(height: 12),
+              StreamBuilder<List<SupplierModel>>(
+                stream: _suppliersStream,
+                builder: (context, supSnap) {
+                  final suppliers = supSnap.data ?? [];
+                  final validSupId = suppliers.any((s) => s.id == _supplierId)
+                      ? _supplierId
+                      : '';
+                  return DropdownButtonFormField<String>(
+                    key: ValueKey('sup_${_selectedBatchId}_$validSupId'),
+                    initialValue: validSupId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Pemasok',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem(
+                        value: '',
+                        child: Text(
+                          'Tanpa Pemasok',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      ...suppliers.map(
+                        (s) => DropdownMenuItem(
+                          value: s.id,
+                          child: Text(
+                            s.name.isEmpty ? s.id : s.name,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                    onChanged: (v) => setState(() => _supplierId = v ?? ''),
+                  );
+                },
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _reasonCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Alasan Koreksi (wajib)',
-                border: OutlineInputBorder(),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.login, size: 16),
+                      label: Text(
+                        'Masuk:\n${fmt.format(_dateArrived)}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onPressed: () => _pickDate(
+                        current: _dateArrived,
+                        onPicked: (d) => setState(() => _dateArrived = d),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.event_busy, size: 16),
+                      label: Text(
+                        'Exp:\n${fmt.format(_expiryDate)}',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onPressed: () => _pickDate(
+                        current: _expiryDate,
+                        onPicked: (d) => setState(() => _expiryDate = d),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: _saving ? null : _submit,
-                child: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Simpan Koreksi'),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.calendar_month_outlined, size: 16),
+                  label: Text(
+                    'Tanggal Koreksi: ${fmt.format(_correctionDate)}',
+                  ),
+                  onPressed: () => _pickDate(
+                    current: _correctionDate,
+                    onPicked: (d) => setState(() => _correctionDate = d),
+                  ),
+                ),
               ),
-            ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _reasonCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Alasan Koreksi (wajib)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _saving ? null : _submit,
+                  child: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Simpan Koreksi'),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -1079,6 +1606,8 @@ class _StockCorrectionSheetState extends State<_StockCorrectionSheet> {
 }
 
 // ─────────────────────── Users Management Sheet ─────────────────────────────
+
+enum _UserSortBy { name, role }
 
 class _UsersSheet extends StatefulWidget {
   const _UsersSheet({
@@ -1098,6 +1627,10 @@ class _UsersSheet extends StatefulWidget {
 class _UsersSheetState extends State<_UsersSheet> {
   String _query = '';
   _UserRoleFilter _filter = _UserRoleFilter.all;
+  _UserSortBy _sortBy = _UserSortBy.name;
+  bool _ascending = true;
+  late final Stream<List<UserModel>> _usersStream = widget.userService
+      .watchUsers();
 
   /// Aturan peran:
   /// - Tamu -> hanya boleh dipromosikan ke Karyawan (bukan Manajer)
@@ -1157,6 +1690,12 @@ class _UsersSheetState extends State<_UsersSheet> {
     }
   }
 
+  int _roleRank(UserModel u) {
+    if (u.isManager) return 0;
+    if (u.isEmployee) return 1;
+    return 2;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -1176,26 +1715,21 @@ class _UsersSheetState extends State<_UsersSheet> {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: Text(
             'Kelola Pengguna',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: TextField(
-            decoration: const InputDecoration(
-              hintText: 'Cari nama atau email...',
-              prefixIcon: Icon(Icons.search, size: 20),
-              isDense: true,
-              border: OutlineInputBorder(),
-            ),
+          child: SearchInputBar(
+            hintText: 'Cari nama atau email...',
             onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
           ),
         ),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
           child: Row(
             children: _UserRoleFilter.values.map((f) {
               return Padding(
@@ -1210,9 +1744,19 @@ class _UsersSheetState extends State<_UsersSheet> {
             }).toList(),
           ),
         ),
+        CategorizedSortBar<_UserSortBy>(
+          options: const [
+            SortOption(value: _UserSortBy.name, label: 'Nama Pengguna'),
+            SortOption(value: _UserSortBy.role, label: 'Peran'),
+          ],
+          selectedCategory: _sortBy,
+          ascending: _ascending,
+          onCategoryChanged: (v) => setState(() => _sortBy = v),
+          onDirectionChanged: (asc) => setState(() => _ascending = asc),
+        ),
         Expanded(
           child: StreamBuilder<List<UserModel>>(
-            stream: widget.userService.watchUsers(),
+            stream: _usersStream,
             builder: (ctx, snap) {
               if (snap.connectionState == ConnectionState.waiting &&
                   !snap.hasData) {
@@ -1237,15 +1781,25 @@ class _UsersSheetState extends State<_UsersSheet> {
                     u.contact.toLowerCase().contains(_query);
               }).toList();
 
+              users.sort((a, b) {
+                final cmp = switch (_sortBy) {
+                  _UserSortBy.name => a.name.toLowerCase().compareTo(
+                    b.name.toLowerCase(),
+                  ),
+                  _UserSortBy.role => _roleRank(a).compareTo(_roleRank(b)),
+                };
+                return _ascending ? cmp : -cmp;
+              });
+
               if (users.isEmpty) {
                 return const Center(child: Text('Tidak ada pengguna sesuai.'));
               }
 
               return ListView.separated(
                 controller: widget.scrollController,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 itemCount: users.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 6),
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final u = users[index];
                   final isSelf = u.uid == widget.currentManagerUid;
@@ -1270,7 +1824,6 @@ class _UsersSheetState extends State<_UsersSheet> {
                       child: const Text('Jadikan Karyawan'),
                     );
                   } else {
-                    // u.isEmployee
                     trailing = OutlinedButton(
                       onPressed: () => _changeRole(u, toEmployee: false),
                       style: OutlinedButton.styleFrom(
@@ -1295,7 +1848,10 @@ class _UsersSheetState extends State<_UsersSheet> {
                           size: 18,
                         ),
                       ),
-                      title: Text(u.name.isEmpty ? u.uid : u.name),
+                      title: Text(
+                        u.name.isEmpty ? u.uid : u.name,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                       subtitle: Text(
                         u.contact.isEmpty
                             ? u.roleLabel

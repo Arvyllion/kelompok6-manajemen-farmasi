@@ -4,6 +4,7 @@ import 'package:pharmadex/firebase_options.dart';
 import 'package:pharmadex/models/user_model.dart';
 import 'package:pharmadex/navigation/auth_wrapper.dart';
 import 'package:pharmadex/services/notification_service.dart';
+import 'package:pharmadex/theme/app_colors.dart';
 
 class AppPreferences {
   const AppPreferences({
@@ -61,84 +62,134 @@ class MyApp extends StatelessWidget {
     }
   }
 
-  static const Color _lightPrimaryBlue = Color(0xFF1565C0);
-  static const Color _lightSecondaryBlue = Color(0xFF1E88E5);
-  static const Color _darkPrimaryBlue = Color(0xFF3B82F6);
-  static const Color _darkBackground = Color(0xFF050A14);
-  static const Color _darkSurface = Color(0xFF0D1526);
-  static const Color _darkSurfaceHigh = Color(0xFF132038);
-
   static ThemeData buildTheme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
     final colorScheme = isDark
         ? const ColorScheme.dark(
-            primary: _darkPrimaryBlue,
+            primary: AppColors.primaryDark,
             onPrimary: Colors.white,
             primaryContainer: Color(0xFF1E3A5F),
             onPrimaryContainer: Color(0xFFDBEAFE),
             secondary: Color(0xFF60A5FA),
-            onSecondary: Color(0xFF050A14),
-            surface: _darkSurface,
-            onSurface: Color(0xFFF1F5F9),
-            onSurfaceVariant: Color(0xFF94A3B8),
-            surfaceContainerHighest: _darkSurfaceHigh,
-            outline: Color(0xFF1E3A5F),
+            onSecondary: AppColors.darkBackground,
+            surface: AppColors.darkSurface,
+            onSurface: AppColors.darkText,
+            onSurfaceVariant: AppColors.darkMuted,
+            surfaceContainerHighest: AppColors.darkSurfaceHigh,
+            outline: AppColors.darkBorder,
           )
         : const ColorScheme.light(
-            primary: _lightPrimaryBlue,
+            primary: AppColors.primary,
             onPrimary: Colors.white,
             primaryContainer: Color(0xFFDBEAFE),
-            onPrimaryContainer: Color(0xFF0F294A),
-            secondary: _lightSecondaryBlue,
+            onPrimaryContainer: Color(0xFF1E3A8A),
+            secondary: Color(0xFF3B82F6),
             onSecondary: Colors.white,
-            surface: Colors.white,
-            onSurface: Color(0xFF0F172A),
-            onSurfaceVariant: Color(0xFF475569),
-            surfaceContainerHighest: Color(0xFFEFF6FF),
-            outline: Color(0xFFBFDBFE),
+            surface: AppColors.lightSurface,
+            onSurface: AppColors.lightText,
+            onSurfaceVariant: AppColors.lightMuted,
+            surfaceContainerHighest: AppColors.primarySoft,
+            outline: AppColors.lightBorder,
           );
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: isDark ? _darkBackground : const Color(0xFFF8FAFF),
+      scaffoldBackgroundColor: isDark
+          ? AppColors.darkBackground
+          : AppColors.lightBackground,
       appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,
-        scrolledUnderElevation: 1,
-        backgroundColor: isDark ? _darkSurface : Colors.white,
+        scrolledUnderElevation: 0.5,
+        backgroundColor: isDark
+            ? AppColors.darkSurface
+            : AppColors.lightSurface,
         foregroundColor: colorScheme.onSurface,
+        surfaceTintColor: Colors.transparent,
+        titleTextStyle: TextStyle(
+          color: colorScheme.onSurface,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+        ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: isDark ? _darkSurface : Colors.white,
-        indicatorColor: colorScheme.primaryContainer,
+        backgroundColor: isDark
+            ? AppColors.darkSurface
+            : AppColors.lightSurface,
+        surfaceTintColor: Colors.transparent,
+        elevation: 4,
+        indicatorColor: colorScheme.primaryContainer.withValues(
+          alpha: isDark ? 0.8 : 0.75,
+        ),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return IconThemeData(color: colorScheme.primary);
+            return IconThemeData(color: colorScheme.primary, size: 22);
           }
-          return IconThemeData(color: colorScheme.onSurfaceVariant);
+          return IconThemeData(color: colorScheme.onSurfaceVariant, size: 22);
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return TextStyle(
               color: colorScheme.primary,
-              fontWeight: FontWeight.w600,
-              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              fontSize: 11,
             );
           }
           return TextStyle(
             color: colorScheme.onSurfaceVariant,
-            fontSize: 12,
+            fontWeight: FontWeight.w500,
+            fontSize: 11,
           );
         }),
       ),
       cardTheme: CardThemeData(
-        color: isDark ? _darkSurface : Colors.white,
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
         elevation: 0,
+        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: colorScheme.outline.withValues(alpha: 0.45)),
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: colorScheme.outline.withValues(alpha: isDark ? 0.5 : 0.7),
+          ),
         ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          side: BorderSide(color: colorScheme.outline),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: isDark ? AppColors.darkSurfaceHigh : const Color(0xFFF8FAFC),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: colorScheme.outline),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: colorScheme.outline),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: colorScheme.primary, width: 1.6),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
       ),
     );
   }

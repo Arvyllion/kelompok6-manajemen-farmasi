@@ -3,15 +3,27 @@ import 'dart:async';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:pharmadex/models/batch_model.dart';
 import 'package:pharmadex/models/history_model.dart';
 import 'package:pharmadex/models/item_flow_model.dart';
+import 'package:pharmadex/models/item_model.dart';
 import 'package:pharmadex/models/supplier_model.dart';
 import 'package:pharmadex/models/user_model.dart';
+import 'package:pharmadex/services/batch_service.dart';
 import 'package:pharmadex/services/history_service.dart';
+import 'package:pharmadex/services/item_service.dart';
 import 'package:pharmadex/services/supplier_service.dart';
+import 'package:pharmadex/theme/app_colors.dart';
+import 'package:pharmadex/widgets/design_components.dart';
+import 'package:pharmadex/widgets/sort_bar.dart';
 
-/// Laporan – bottom-left col 2 of rough_sketches.png
-/// Realtime streams for stock flow history (per month in range) and suppliers.
+enum _PeriodPreset { week, month, quarter, custom }
+
+enum _FlowSortBy { date, count, type }
+
+/// Laporan – terinspirasi langsung dari frame "Pharmadex Laporan" di Best Design.
+/// Menampilkan tren aliran stok, nilai persediaan, donut status stok, peringkat pemasok,
+/// dan riwayat transaksi realtime dengan 2-selektor sorting.
 class ReportPage extends StatefulWidget {
   const ReportPage({super.key, required this.currentUser});
 
@@ -24,13 +36,26 @@ class ReportPage extends StatefulWidget {
 class _ReportPageState extends State<ReportPage> {
   final _historyService = HistoryService();
   final _supplierService = SupplierService();
+  final _itemService = ItemService();
+  final _batchService = BatchService();
 
-  DateTime _from = DateTime.now().subtract(const Duration(days: 90));
+  _PeriodPreset _preset = _PeriodPreset.month;
+  DateTime _from = DateTime.now().subtract(const Duration(days: 30));
   DateTime _to = DateTime.now();
-  _SortOrder _sortOrder = _SortOrder.descending;
+
+  _FlowSortBy _sortBy = _FlowSortBy.date;
+  bool _ascending = false;
 
   final Map<String, StreamSubscription<List<HistoryModel>>> _flowSubs = {};
   final Map<String, List<HistoryModel>> _flowsBySet = {};
+  StreamSubscription<List<ItemModel>>? _itemSub;
+  final Map<String, StreamSubscription<List<BatchModel>>> _batchSubs = {};
+  final Map<String, List<BatchModel>> _batchesByItem = {};
+  List<ItemModel> _items = const [];
+
+  late final Stream<List<SupplierModel>> _suppliersStream = _supplierService
+      .watchSuppliers();
+
   bool _loading = true;
   Object? _error;
 
@@ -38,11 +63,37 @@ class _ReportPageState extends State<ReportPage> {
   void initState() {
     super.initState();
     _resubscribeHistory();
+    _itemSub = _itemService.watchItems().listen(_onItemsChanged);
+  }
+
+  void _onItemsChanged(List<ItemModel> items) {
+    final activeIds = items.map((i) => i.id).toSet();
+    final removed = _batchSubs.keys
+        .where((id) => !activeIds.contains(id))
+        .toList();
+    for (final id in removed) {
+      _batchSubs.remove(id)?.cancel();
+      _batchesByItem.remove(id);
+    }
+    for (final item in items) {
+      if (_batchSubs.containsKey(item.id)) continue;
+      _batchSubs[item.id] = _batchService.watchBatches(item.id).listen((
+        batches,
+      ) {
+        if (!mounted) return;
+        setState(() => _batchesByItem[item.id] = batches);
+      });
+    }
+    if (mounted) setState(() => _items = items);
   }
 
   @override
   void dispose() {
     for (final sub in _flowSubs.values) {
+      sub.cancel();
+    }
+    _itemSub?.cancel();
+    for (final sub in _batchSubs.values) {
       sub.cancel();
     }
     super.dispose();
@@ -104,6 +155,34 @@ class _ReportPageState extends State<ReportPage> {
     }
   }
 
+  Future<void> _selectPreset(_PeriodPreset preset) async {
+    final now = DateTime.now();
+    if (preset == _PeriodPreset.custom) {
+      final range = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(2020),
+        lastDate: now,
+        initialDateRange: DateTimeRange(start: _from, end: _to),
+      );
+      if (range == null || !mounted) return;
+      _preset = _PeriodPreset.custom;
+      _from = range.start;
+      _to = range.end;
+      _resubscribeHistory();
+      return;
+    }
+
+    _preset = preset;
+    _to = now;
+    _from = switch (preset) {
+      _PeriodPreset.week => now.subtract(const Duration(days: 7)),
+      _PeriodPreset.month => now.subtract(const Duration(days: 30)),
+      _PeriodPreset.quarter => now.subtract(const Duration(days: 90)),
+      _PeriodPreset.custom => _from,
+    };
+    _resubscribeHistory();
+  }
+
   List<HistoryModel> _filteredSortedFlows() {
     final fromStart = DateTime(_from.year, _from.month, _from.day);
     final toEnd = DateTime(_to.year, _to.month, _to.day, 23, 59, 59, 999);
@@ -118,11 +197,18 @@ class _ReportPageState extends State<ReportPage> {
       }
     }
 
-    all.sort(
-      (a, b) => _sortOrder == _SortOrder.descending
-          ? b.flow.dateInitiated.compareTo(a.flow.dateInitiated)
-          : a.flow.dateInitiated.compareTo(b.flow.dateInitiated),
-    );
+    all.sort((a, b) {
+      int cmp;
+      switch (_sortBy) {
+        case _FlowSortBy.date:
+          cmp = a.flow.dateInitiated.compareTo(b.flow.dateInitiated);
+        case _FlowSortBy.count:
+          cmp = a.flow.count.compareTo(b.flow.count);
+        case _FlowSortBy.type:
+          cmp = a.flow.flowType.value.compareTo(b.flow.flowType.value);
+      }
+      return _ascending ? cmp : -cmp;
+    });
     return all;
   }
 
@@ -131,89 +217,251 @@ class _ReportPageState extends State<ReportPage> {
     final colorScheme = Theme.of(context).colorScheme;
     final flows = _filteredSortedFlows();
 
+    // Hitung status stok & nilai persediaan live
+    final now = DateTime.now();
+    final soon = now.add(const Duration(days: 30));
+    int safeSku = 0;
+    int nearSku = 0;
+    int expiredSku = 0;
+    int lowSku = 0;
+    int inventoryValue = 0;
+    int periodPurchaseValue = 0;
+    final fromStart = DateTime(_from.year, _from.month, _from.day);
+    final toEnd = DateTime(_to.year, _to.month, _to.day, 23, 59, 59, 999);
+
+    for (final item in _items) {
+      final batches = _batchesByItem[item.id] ?? const [];
+      final total = batches.fold<int>(0, (s, b) => s + b.count);
+      for (final b in batches) {
+        inventoryValue += b.totalPurchasePrice;
+        if (!b.dateArrived.isBefore(fromStart) &&
+            !b.dateArrived.isAfter(toEnd)) {
+          periodPurchaseValue += b.totalPurchasePrice;
+        }
+      }
+      final hasExp = batches.any((b) => b.expiryDate.isBefore(now));
+      final hasNear = batches.any(
+        (b) => !b.expiryDate.isBefore(now) && b.expiryDate.isBefore(soon),
+      );
+      if (hasExp) {
+        expiredSku++;
+      } else if (hasNear) {
+        nearSku++;
+      } else if (total < 10) {
+        lowSku++;
+      } else {
+        safeSku++;
+      }
+    }
+
     return Column(
       children: [
-        // ── Filter & sort bar ──────────────────────────────────────────
+        // ── Period Preset Bar (matching 4_laporan.png) ─────────────────
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.date_range, size: 16),
-                  label: Text(
-                    '${DateFormat('dd MMM yy').format(_from)} – '
-                    '${DateFormat('dd MMM yy').format(_to)}',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  onPressed: () async {
-                    final range = await showDateRangePicker(
-                      context: context,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime.now(),
-                      initialDateRange: DateTimeRange(start: _from, end: _to),
-                    );
-                    if (range != null) {
-                      _from = range.start;
-                      _to = range.end;
-                      _resubscribeHistory();
-                    }
-                  },
-                ),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: colorScheme.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: colorScheme.outline.withValues(alpha: 0.7),
               ),
-              const SizedBox(width: 8),
-              IconButton.outlined(
-                icon: Icon(
-                  _sortOrder == _SortOrder.descending
-                      ? Icons.arrow_downward
-                      : Icons.arrow_upward,
-                  size: 18,
-                ),
-                tooltip: 'Urutan',
-                onPressed: () => setState(() {
-                  _sortOrder = _sortOrder == _SortOrder.descending
-                      ? _SortOrder.ascending
-                      : _SortOrder.descending;
-                }),
-              ),
-            ],
+            ),
+            child: Row(
+              children: [
+                _periodButton('7 Hari', _PeriodPreset.week),
+                _periodButton('30 Hari', _PeriodPreset.month),
+                _periodButton('3 Bulan', _PeriodPreset.quarter),
+                _periodButton('Kustom', _PeriodPreset.custom),
+              ],
+            ),
           ),
         ),
 
-        // ── Charts & data (realtime) ───────────────────────────────────
         Expanded(
           child: _loading && flows.isEmpty
               ? const Center(child: CircularProgressIndicator())
               : _error != null
               ? Center(child: Text('Gagal memuat laporan: $_error'))
               : ListView(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                   children: [
-                    // ── Line chart: Stock flow over time ─────────────────
-                    const _SectionHeader(title: 'Aliran Stok'),
-                    const SizedBox(height: 8),
-                    _StockFlowChart(flows: flows),
+                    // ── Hero Flow + Cash Flow Chart Card ────────────────
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Pembelian & Aliran Stok',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                                Text(
+                                  '${DateFormat('dd MMM').format(_from)} – ${DateFormat('dd MMM').format(_to)}',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(color: colorScheme.primary),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              formatRupiah(periodPurchaseValue),
+                              style: Theme.of(context).textTheme.headlineSmall
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 14),
+                            _StockFlowChart(flows: flows),
+                          ],
+                        ),
+                      ),
+                    ),
 
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 12),
 
-                    // ── Pie chart: Supplier ranking (realtime) ───────────
-                    const _SectionHeader(title: 'Peringkat Pemasok'),
-                    const SizedBox(height: 8),
+                    // ── 2 KPI Metric Cards (matching 4_laporan.png) ─────
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  TintedIconBox(
+                                    icon: Icons.inventory_2_rounded,
+                                    color: colorScheme.primary,
+                                    backgroundColor: AppColors.softBlueBg(
+                                      context,
+                                    ),
+                                    size: 36,
+                                    iconSize: 18,
+                                    radius: 10,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    'Nilai Persediaan',
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: colorScheme.onSurfaceVariant,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    formatRupiah(inventoryValue),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w800),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  TintedIconBox(
+                                    icon: Icons.sync_rounded,
+                                    color: colorScheme.primary,
+                                    backgroundColor: AppColors.softBlueBg(
+                                      context,
+                                    ),
+                                    size: 36,
+                                    iconSize: 18,
+                                    radius: 10,
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    'Total Transaksi',
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: colorScheme.onSurfaceVariant,
+                                        ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${flows.length}×',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w800),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // ── Status Stok Donut Card (matching 4_laporan.png) ─
+                    _StockStatusDonutCard(
+                      totalSku: _items.length,
+                      safe: safeSku,
+                      nearExpiry: nearSku,
+                      expired: expiredSku,
+                      lowStock: lowSku,
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // ── Peringkat Pemasok Card (realtime) ───────────────
                     StreamBuilder<List<SupplierModel>>(
-                      stream: _supplierService.watchSuppliers(),
+                      stream: _suppliersStream,
                       builder: (ctx, supSnap) {
                         return _SupplierPieChart(
                           flows: flows,
-                          suppliers: supSnap.data ?? [],
+                          suppliers: supSnap.data ?? const [],
                         );
                       },
                     ),
 
                     const SizedBox(height: 20),
 
-                    // ── Recent flow list ──────────────────────────────────
-                    const _SectionHeader(title: 'Riwayat Transaksi'),
+                    // ── Riwayat Transaksi + CategorizedSortBar ──────────
+                    Text(
+                      'Riwayat Transaksi',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    CategorizedSortBar<_FlowSortBy>(
+                      padding: EdgeInsets.zero,
+                      options: const [
+                        SortOption(value: _FlowSortBy.date, label: 'Tanggal'),
+                        SortOption(value: _FlowSortBy.count, label: 'Jumlah'),
+                        SortOption(
+                          value: _FlowSortBy.type,
+                          label: 'Tipe Aliran',
+                        ),
+                      ],
+                      selectedCategory: _sortBy,
+                      ascending: _ascending,
+                      onCategoryChanged: (v) => setState(() => _sortBy = v),
+                      onDirectionChanged: (asc) =>
+                          setState(() => _ascending = asc),
+                    ),
                     const SizedBox(height: 8),
+
                     if (flows.isEmpty)
                       Card(
                         child: Padding(
@@ -239,21 +487,208 @@ class _ReportPageState extends State<ReportPage> {
       ],
     );
   }
+
+  Widget _periodButton(String label, _PeriodPreset preset) {
+    final selected = _preset == preset;
+    final colorScheme = Theme.of(context).colorScheme;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => _selectPreset(preset),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? colorScheme.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: selected ? Colors.white : colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-enum _SortOrder { ascending, descending }
+// ─────────────────────── Stock Status Donut Card ────────────────────────────
 
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title});
-  final String title;
+class _StockStatusDonutCard extends StatelessWidget {
+  const _StockStatusDonutCard({
+    required this.totalSku,
+    required this.safe,
+    required this.nearExpiry,
+    required this.expired,
+    required this.lowStock,
+  });
+
+  final int totalSku;
+  final int safe;
+  final int nearExpiry;
+  final int expired;
+  final int lowStock;
 
   @override
-  Widget build(BuildContext context) => Text(
-    title,
-    style: Theme.of(
-      context,
-    ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-  );
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final safePct = totalSku == 0 ? 0 : ((safe / totalSku) * 100).round();
+
+    final sections = <PieChartSectionData>[
+      if (safe > 0)
+        PieChartSectionData(
+          value: safe.toDouble(),
+          color: AppColors.safe,
+          radius: 16,
+          showTitle: false,
+        ),
+      if (nearExpiry > 0)
+        PieChartSectionData(
+          value: nearExpiry.toDouble(),
+          color: AppColors.warning,
+          radius: 16,
+          showTitle: false,
+        ),
+      if (expired > 0)
+        PieChartSectionData(
+          value: expired.toDouble(),
+          color: AppColors.danger,
+          radius: 16,
+          showTitle: false,
+        ),
+      if (lowStock > 0)
+        PieChartSectionData(
+          value: lowStock.toDouble(),
+          color: const Color(0xFFF97316),
+          radius: 16,
+          showTitle: false,
+        ),
+      if (totalSku == 0)
+        PieChartSectionData(
+          value: 1,
+          color: colorScheme.outline.withValues(alpha: 0.4),
+          radius: 16,
+          showTitle: false,
+        ),
+    ];
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Status Stok',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  '$totalSku SKU',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                SizedBox(
+                  width: 120,
+                  height: 120,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      PieChart(
+                        PieChartData(
+                          sections: sections,
+                          centerSpaceRadius: 40,
+                          sectionsSpace: 2,
+                        ),
+                      ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '$safePct%',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 18,
+                            ),
+                          ),
+                          Text(
+                            'Aman',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(color: colorScheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: Column(
+                    children: [
+                      _statusRow(context, AppColors.safe, 'Aman', safe),
+                      const SizedBox(height: 8),
+                      _statusRow(
+                        context,
+                        AppColors.warning,
+                        'Hampir Expired',
+                        nearExpiry,
+                      ),
+                      const SizedBox(height: 8),
+                      _statusRow(context, AppColors.danger, 'Expired', expired),
+                      const SizedBox(height: 8),
+                      _statusRow(
+                        context,
+                        const Color(0xFFF97316),
+                        'Stok Kritis',
+                        lowStock,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _statusRow(BuildContext context, Color dot, String label, int count) {
+    return Row(
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.bodySmall,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        Text(
+          '$count',
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+        ),
+      ],
+    );
+  }
 }
 
 // ─────────────────────── Stock Flow Line Chart ───────────────────────────────
@@ -286,14 +721,12 @@ class _StockFlowChart extends StatelessWidget {
     final allDays = {...incoming.keys, ...outgoing.keys}.toList()..sort();
 
     if (allDays.isEmpty) {
-      return Card(
-        child: SizedBox(
-          height: 180,
-          child: Center(
-            child: Text(
-              'Belum ada data aliran stok.',
-              style: TextStyle(color: colorScheme.onSurfaceVariant),
-            ),
+      return SizedBox(
+        height: 150,
+        child: Center(
+          child: Text(
+            'Belum ada data aliran stok pada periode ini.',
+            style: TextStyle(color: colorScheme.onSurfaceVariant),
           ),
         ),
       );
@@ -307,104 +740,99 @@ class _StockFlowChart extends StatelessWidget {
       outSpots.add(FlSpot(i.toDouble(), (outgoing[d] ?? 0).toDouble()));
     }
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 16, 16, 12),
-        child: Column(
-          children: [
-            SizedBox(
-              height: 180,
-              child: LineChart(
-                LineChartData(
-                  gridData: FlGridData(
-                    drawHorizontalLine: true,
-                    drawVerticalLine: false,
-                    getDrawingHorizontalLine: (_) => FlLine(
-                      color: colorScheme.outline.withValues(alpha: 0.3),
-                      strokeWidth: 1,
-                    ),
-                  ),
-                  titlesData: FlTitlesData(
-                    rightTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false),
-                    ),
-                    topTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false),
-                    ),
-                    bottomTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        reservedSize: 24,
-                        interval: allDays.length <= 7
-                            ? 1
-                            : (allDays.length / 5).ceilToDouble(),
-                        getTitlesWidget: (val, meta) {
-                          final idx = val.toInt();
-                          if (idx < 0 || idx >= allDays.length) {
-                            return const SizedBox.shrink();
-                          }
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(
-                              DateFormat('dd/MM').format(allDays[idx]),
-                              style: const TextStyle(fontSize: 9),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    leftTitles: AxisTitles(
-                      sideTitles: SideTitles(
-                        showTitles: true,
-                        reservedSize: 32,
-                        getTitlesWidget: (val, _) => Text(
-                          '${val.toInt()}',
-                          style: const TextStyle(fontSize: 9),
-                        ),
-                      ),
-                    ),
-                  ),
-                  borderData: FlBorderData(show: false),
-                  lineBarsData: [
-                    LineChartBarData(
-                      spots: inSpots,
-                      isCurved: true,
-                      color: colorScheme.primary,
-                      barWidth: 2.5,
-                      dotData: const FlDotData(show: false),
-                      belowBarData: BarAreaData(
-                        show: true,
-                        color: colorScheme.primary.withValues(alpha: 0.1),
-                      ),
-                    ),
-                    LineChartBarData(
-                      spots: outSpots,
-                      isCurved: true,
-                      color: Colors.red,
-                      barWidth: 2.5,
-                      dotData: const FlDotData(show: false),
-                      dashArray: [4, 4],
-                      belowBarData: BarAreaData(
-                        show: true,
-                        color: Colors.red.withValues(alpha: 0.08),
-                      ),
-                    ),
-                  ],
+    return Column(
+      children: [
+        SizedBox(
+          height: 170,
+          child: LineChart(
+            LineChartData(
+              gridData: FlGridData(
+                drawHorizontalLine: true,
+                drawVerticalLine: false,
+                getDrawingHorizontalLine: (_) => FlLine(
+                  color: colorScheme.outline.withValues(alpha: 0.35),
+                  strokeWidth: 1,
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _Legend(color: colorScheme.primary, label: 'Masuk'),
-                const SizedBox(width: 20),
-                const _Legend(color: Colors.red, label: 'Keluar/Exp.'),
+              titlesData: FlTitlesData(
+                rightTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                topTitles: const AxisTitles(
+                  sideTitles: SideTitles(showTitles: false),
+                ),
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 22,
+                    interval: allDays.length <= 7
+                        ? 1
+                        : (allDays.length / 5).ceilToDouble(),
+                    getTitlesWidget: (val, meta) {
+                      final idx = val.toInt();
+                      if (idx < 0 || idx >= allDays.length) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          DateFormat('dd/MM').format(allDays[idx]),
+                          style: const TextStyle(fontSize: 9),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                leftTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                    showTitles: true,
+                    reservedSize: 30,
+                    getTitlesWidget: (val, _) => Text(
+                      '${val.toInt()}',
+                      style: const TextStyle(fontSize: 9),
+                    ),
+                  ),
+                ),
+              ),
+              borderData: FlBorderData(show: false),
+              lineBarsData: [
+                LineChartBarData(
+                  spots: inSpots,
+                  isCurved: true,
+                  color: colorScheme.primary,
+                  barWidth: 2.5,
+                  dotData: const FlDotData(show: false),
+                  belowBarData: BarAreaData(
+                    show: true,
+                    color: colorScheme.primary.withValues(alpha: 0.12),
+                  ),
+                ),
+                LineChartBarData(
+                  spots: outSpots,
+                  isCurved: true,
+                  color: AppColors.danger,
+                  barWidth: 2.5,
+                  dotData: const FlDotData(show: false),
+                  dashArray: [4, 4],
+                  belowBarData: BarAreaData(
+                    show: true,
+                    color: AppColors.danger.withValues(alpha: 0.08),
+                  ),
+                ),
               ],
             ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _Legend(color: colorScheme.primary, label: 'Stok Masuk'),
+            const SizedBox(width: 20),
+            const _Legend(color: AppColors.danger, label: 'Keluar / Exp.'),
           ],
         ),
-      ),
+      ],
     );
   }
 }
@@ -437,13 +865,26 @@ class _SupplierPieChartState extends State<_SupplierPieChart> {
 
     if (totals.isEmpty) {
       return Card(
-        child: SizedBox(
-          height: 160,
-          child: Center(
-            child: Text(
-              'Belum ada data pemasok.',
-              style: TextStyle(color: colorScheme.onSurfaceVariant),
-            ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Peringkat Pemasok',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 24),
+              Center(
+                child: Text(
+                  'Belum ada data pemasok pada periode ini.',
+                  style: TextStyle(color: colorScheme.onSurfaceVariant),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
           ),
         ),
       );
@@ -451,11 +892,11 @@ class _SupplierPieChartState extends State<_SupplierPieChart> {
 
     final palette = [
       colorScheme.primary,
-      Colors.orange,
-      Colors.teal,
+      AppColors.safe,
+      AppColors.warning,
       Colors.purple,
-      Colors.green,
-      Colors.pink,
+      Colors.teal,
+      AppColors.danger,
     ];
 
     final entries = totals.entries.toList()
@@ -476,10 +917,10 @@ class _SupplierPieChartState extends State<_SupplierPieChart> {
       return PieChartSectionData(
         value: e.value.toDouble(),
         color: palette[i % palette.length],
-        radius: isTouched ? 68 : 56,
-        title: '${((e.value / grandTotal) * 100).toStringAsFixed(1)}%',
+        radius: isTouched ? 64 : 52,
+        title: '${((e.value / grandTotal) * 100).toStringAsFixed(0)}%',
         titleStyle: TextStyle(
-          fontSize: isTouched ? 13 : 11,
+          fontSize: isTouched ? 12 : 10,
           fontWeight: FontWeight.bold,
           color: Colors.white,
         ),
@@ -490,13 +931,21 @@ class _SupplierPieChartState extends State<_SupplierPieChart> {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Text(
+              'Peringkat Pemasok',
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 12),
             SizedBox(
-              height: 180,
+              height: 165,
               child: PieChart(
                 PieChartData(
                   sections: sections,
-                  centerSpaceRadius: 36,
+                  centerSpaceRadius: 34,
                   sectionsSpace: 2,
                   pieTouchData: PieTouchData(
                     touchCallback: (evt, response) {
@@ -518,7 +967,7 @@ class _SupplierPieChartState extends State<_SupplierPieChart> {
                 final e = entry.value;
                 return _Legend(
                   color: palette[i % palette.length],
-                  label: '${supplierName(e.key)} (${e.value})',
+                  label: '${supplierName(e.key)} (${formatNumber(e.value)})',
                 );
               }).toList(),
             ),
@@ -539,11 +988,11 @@ class _Legend extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       Container(
-        width: 10,
-        height: 10,
+        width: 9,
+        height: 9,
         decoration: BoxDecoration(color: color, shape: BoxShape.circle),
       ),
-      const SizedBox(width: 4),
+      const SizedBox(width: 5),
       Text(label, style: const TextStyle(fontSize: 11)),
     ],
   );
@@ -559,32 +1008,57 @@ class _FlowTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    final (IconData icon, Color color) = switch (flow.flowType) {
-      FlowType.incoming => (Icons.add_circle_outline, Colors.green),
-      FlowType.outgoing => (Icons.remove_circle_outline, Colors.red),
-      FlowType.expiry => (Icons.dangerous_outlined, Colors.orange),
-      FlowType.modification => (Icons.edit_outlined, colorScheme.primary),
+    final (IconData icon, Color fg, Color bg) = switch (flow.flowType) {
+      FlowType.incoming => (
+        Icons.arrow_downward_rounded,
+        AppColors.safeFg(context),
+        AppColors.safeBg(context),
+      ),
+      FlowType.outgoing => (
+        Icons.arrow_upward_rounded,
+        AppColors.dangerFg(context),
+        AppColors.dangerBg(context),
+      ),
+      FlowType.expiry => (
+        Icons.dangerous_outlined,
+        AppColors.warningFg(context),
+        AppColors.warningBg(context),
+      ),
+      FlowType.modification => (
+        Icons.tune_rounded,
+        colorScheme.primary,
+        AppColors.softBlueBg(context),
+      ),
     };
 
+    final isDeduction =
+        flow.flowType == FlowType.outgoing || flow.flowType == FlowType.expiry;
+
     return Card(
-      margin: const EdgeInsets.only(bottom: 6),
+      margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        dense: true,
-        leading: Icon(icon, color: color, size: 20),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        leading: TintedIconBox(
+          icon: icon,
+          color: fg,
+          backgroundColor: bg,
+          size: 38,
+          iconSize: 18,
+        ),
         title: Text(
           flow.desc.isEmpty ? flow.flowType.label : flow.desc,
-          style: const TextStyle(fontSize: 13),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
-          DateFormat('dd/MM/yyyy HH:mm').format(flow.dateInitiated),
+          '${flow.flowType.label}  •  ${DateFormat('dd MMM yyyy, HH:mm').format(flow.dateInitiated)}',
           style: const TextStyle(fontSize: 11),
         ),
         trailing: Text(
-          '${flow.flowType == FlowType.outgoing || flow.flowType == FlowType.expiry ? '-' : '+'}${flow.count}',
+          '${isDeduction ? '-' : '+'}${formatNumber(flow.count)}',
           style: TextStyle(
-            color: color,
-            fontWeight: FontWeight.bold,
-            fontSize: 13,
+            color: fg,
+            fontWeight: FontWeight.w800,
+            fontSize: 14,
           ),
         ),
       ),
