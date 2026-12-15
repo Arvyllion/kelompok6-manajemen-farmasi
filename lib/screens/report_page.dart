@@ -212,14 +212,6 @@ class _ReportPageState extends State<ReportPage> {
     return all;
   }
 
-  void _onExportPlaceholder(String format) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Fitur ekspor laporan ($format) akan segera hadir.'),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -264,56 +256,26 @@ class _ReportPageState extends State<ReportPage> {
 
     return Column(
       children: [
-        // ── Period Preset Bar + Quick Export Icon (matching 04_laporan.png) ─
+        // ── Period Preset Bar (matching 4_laporan.png) ─────────────────
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: colorScheme.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: colorScheme.outline.withValues(alpha: 0.45),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      _periodButton('7 Hari', _PeriodPreset.week),
-                      _periodButton('30 Hari', _PeriodPreset.month),
-                      _periodButton('3 Bulan', _PeriodPreset.quarter),
-                      _periodButton('Kustom', _PeriodPreset.custom),
-                    ],
-                  ),
-                ),
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: colorScheme.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: colorScheme.outline.withValues(alpha: 0.7),
               ),
-              const SizedBox(width: 8),
-              Tooltip(
-                message: 'Ekspor Laporan',
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: () => _onExportPlaceholder('PDF/Excel'),
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: colorScheme.surface,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: colorScheme.outline.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.file_download_outlined,
-                      size: 20,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
+            child: Row(
+              children: [
+                _periodButton('7 Hari', _PeriodPreset.week),
+                _periodButton('30 Hari', _PeriodPreset.month),
+                _periodButton('3 Bulan', _PeriodPreset.quarter),
+                _periodButton('Kustom', _PeriodPreset.custom),
+              ],
+            ),
           ),
         ),
 
@@ -325,10 +287,6 @@ class _ReportPageState extends State<ReportPage> {
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                   children: [
-                    // ── Export Laporan (PDF / Excel) placeholder card ───
-                    ExportReportCard(onExportPressed: _onExportPlaceholder),
-                    const SizedBox(height: 12),
-
                     // ── Hero Flow + Cash Flow Chart Card ────────────────
                     Card(
                       child: Padding(

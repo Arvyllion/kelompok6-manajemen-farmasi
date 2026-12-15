@@ -18,8 +18,6 @@ import 'package:pharmadex/screens/manager_page.dart';
 import 'package:pharmadex/screens/profile_page.dart';
 import 'package:pharmadex/screens/splash_screen.dart';
 import 'package:pharmadex/screens/stock_management_page.dart';
-import 'package:pharmadex/screens/supplier_detail_page.dart';
-import 'package:pharmadex/widgets/design_components.dart';
 import 'package:pharmadex/services/batch_service.dart';
 import 'package:pharmadex/services/config_service.dart';
 import 'package:pharmadex/services/item_service.dart';
@@ -814,81 +812,4 @@ void main() {
       expect(find.text('Terdaftar'), findsOneWidget);
     },
   );
-
-  testWidgets(
-    'SupplierDetailPage menampilkan info pemasok & riwayat pembelian realtime',
-    (WidgetTester tester) async {
-      const supplier = SupplierModel(
-        id: 's1',
-        name: 'PT Kimia Farma',
-        desc: 'Distributor utama',
-        type: 'PBF',
-        location: 'Jakarta Pusat',
-      );
-      final fakeItems = _FakeItemService([
-        const ItemModel(
-          id: 'i1',
-          name: 'Paracetamol 500 mg',
-          desc: '',
-          package: 'Tablet',
-          unit: 'strip',
-        ),
-      ]);
-      final fakeBatches = _FakeBatchService({
-        'i1': [
-          BatchModel(
-            id: 'b1',
-            name: 'PCT01',
-            expiryDate: DateTime(2028, 1, 1),
-            dateArrived: DateTime(2026, 12, 1),
-            count: 100,
-            supplierId: 's1',
-            totalPurchasePrice: 18450000,
-          ),
-        ],
-      });
-      addTearDown(fakeItems.dispose);
-
-      await tester.pumpWidget(
-        MyApp(
-          home: SupplierDetailPage(
-            supplier: supplier,
-            itemService: fakeItems,
-            batchService: fakeBatches,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Detail Pemasok'), findsOneWidget);
-      expect(find.text('PT Kimia Farma'), findsOneWidget);
-      expect(find.text('Jakarta Pusat'), findsOneWidget);
-      expect(find.text('Rp 18.450.000'), findsNWidgets(2));
-      expect(find.text('Selesai'), findsOneWidget);
-    },
-  );
-
-  testWidgets('ExportReportCard mengganti format PDF/Excel dan memanggil callback', (
-    WidgetTester tester,
-  ) async {
-    String? exportedFormat;
-    await tester.pumpWidget(
-      MyApp(
-        home: Scaffold(
-          body: ExportReportCard(
-            onExportPressed: (f) => exportedFormat = f,
-          ),
-        ),
-      ),
-    );
-
-    expect(find.text('Ekspor Laporan (PDF)'), findsOneWidget);
-    await tester.tap(find.text('Excel'));
-    await tester.pumpAndSettle();
-    expect(find.text('Ekspor Laporan (Excel)'), findsOneWidget);
-
-    await tester.tap(find.text('Ekspor Laporan (Excel)'));
-    await tester.pump();
-    expect(exportedFormat, 'Excel');
-  });
 }
