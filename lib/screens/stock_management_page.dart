@@ -245,9 +245,10 @@ class _StockManagementPageState extends State<StockManagementPage> {
                 ),
                 const SizedBox(height: 10),
               ],
-              SoftBlueFab(
+              FloatingActionButton.extended(
                 heroTag: 'stock_add_item_fab',
-                label: 'Tambah Obat',
+                icon: const Icon(Icons.add),
+                label: const Text('Tambah Obat'),
                 onPressed: _addNewItem,
               ),
             ],

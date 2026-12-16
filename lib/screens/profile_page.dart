@@ -6,7 +6,6 @@ import 'package:pharmadex/models/user_model.dart';
 import 'package:pharmadex/services/auth_service.dart';
 import 'package:pharmadex/services/notification_service.dart';
 import 'package:pharmadex/services/user_service.dart';
-import 'package:pharmadex/widgets/design_components.dart';
 
 /// Setting – row 2 col 4 of rough_sketches.png
 /// Layout: profile card, toggle rows, interval/size dropdowns, test + logout btns
@@ -103,52 +102,30 @@ class _ProfilePageState extends State<ProfilePage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // ── Profile card (matching 08_pengaturan.png) ──────────────
+          // ── Profile card ───────────────────────────────────────────
           Card(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 26,
-                    backgroundColor: colorScheme.primary,
-                    foregroundImage:
-                        hasPhoto ? NetworkImage(widget.photoUrl!) : null,
-                    child: Text(
-                      userInitials(_user.name),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _user.name.isEmpty
-                              ? 'Nama tidak tersedia'
-                              : _user.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _user.contact.isEmpty
-                              ? _user.roleLabel
-                              : '${_user.roleLabel}  •  ${_user.contact}',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+            child: ListTile(
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              leading: CircleAvatar(
+                radius: 24,
+                backgroundColor: colorScheme.primaryContainer,
+                foregroundImage:
+                    hasPhoto ? NetworkImage(widget.photoUrl!) : null,
+                child: Icon(
+                  Icons.person,
+                  color: colorScheme.primary,
+                  size: 22,
+                ),
+              ),
+              title: Text(
+                _user.name.isEmpty ? 'Nama tidak tersedia' : _user.name,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                _user.contact.isEmpty
+                    ? _user.roleLabel
+                    : '${_user.roleLabel}  •  ${_user.contact}',
               ),
             ),
           ),
@@ -270,15 +247,11 @@ class _ProfilePageState extends State<ProfilePage> {
             icon: const Icon(Icons.notifications_active_outlined),
             label: const Text('Tes Notifikasi'),
           ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: FilledButton.icon(
-              onPressed: _logout,
-              icon: const Icon(Icons.logout_rounded, size: 18),
-              label: const Text('Keluar'),
-            ),
+          const SizedBox(height: 8),
+          FilledButton.tonalIcon(
+            onPressed: _logout,
+            icon: const Icon(Icons.logout),
+            label: const Text('Keluar'),
           ),
         ],
       ),
