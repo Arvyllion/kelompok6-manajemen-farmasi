@@ -23,6 +23,7 @@ import 'package:pharmadex/screens/supplier_detail_page.dart';
 import 'package:pharmadex/utils/expiry_helper.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 import 'package:pharmadex/services/batch_service.dart';
+import 'package:pharmadex/services/bpom_service.dart';
 import 'package:pharmadex/services/config_service.dart';
 import 'package:pharmadex/services/history_service.dart';
 import 'package:pharmadex/services/item_service.dart';
@@ -206,6 +207,16 @@ class _FakeHistoryService extends HistoryService {
     FlowType? flowType,
   }) async* {
     yield List.of(_flowsBySet[setId] ?? const []);
+  }
+}
+
+class _FakeBpomService extends BpomService {
+  _FakeBpomService(this._catalog);
+  final Map<String, BpomProductInfo> _catalog;
+
+  @override
+  Future<BpomProductInfo?> lookupByNie(String nie) async {
+    return _catalog[nie.toUpperCase()];
   }
 }
 
@@ -1196,6 +1207,125 @@ void main() {
         find.text('Tabel Laba / Rugi Kedaluwarsa per Obat'),
         findsOneWidget,
       );
+    },
+  );
+
+  test(
+    'BpomBarcodeParser dan BpomService.parseCekBpomJson mengurai barcode 2D BPOM RI (90)/(91)',
+    () {
+      // 1. Format standar BPOM Identifikasi: (90)NIE(91)YYMMDD
+      final parsed = BpomBarcodeParser.parse('(90)DTL0816702137A1(91)270420');
+      expect(parsed.isBpom, isTrue);
+      expect(parsed.nie, 'DTL0816702137A1');
+      expect(parsed.canonicalBarcode, 'DTL0816702137A1');
+      expect(parsed.nieExpiryDate, DateTime(2027, 4, 20));
+      expect(parsed.batchExpiryDate, isNull);
+
+      // 2. Format dengan awalan nama produk + GS1 batch/expiry
+      final prefixed = BpomBarcodeParser.parse(
+        "Cough's Friend (90)DTL0816702137A1(91)270420",
+      );
+      expect(prefixed.nie, 'DTL0816702137A1');
+      expect(prefixed.prefixName, "Cough's Friend");
+
+      final gs1 = BpomBarcodeParser.parse(
+        '(01)08991234567890(90)DKL1234567890A1(10)LOT99A(17)280630',
+      );
+      expect(gs1.nie, 'DKL1234567890A1');
+      expect(gs1.batchNumber, 'LOT99A');
+      expect(gs1.batchExpiryDate, DateTime(2028, 6, 30));
+
+      // 3. Parsing JSON resmi CekBPOM RI dengan HTML entity &#039;
+      const sampleJson = '''
+      {
+        "draw": 1,
+        "recordsTotal": 683935,
+        "recordsFiltered": 1,
+        "data": [{
+          "PRODUCT_REGISTER": "DTL0816702137A1",
+          "PRODUCT_NAME": "COUGH&#039;S FRIEND",
+          "PRODUCT_PACKAGE": "DUS, 1 BOTOL PLASTIK @ 100 ML",
+          "PRODUCT_FORM": "SIRUP",
+          "STATUS": "Berlaku",
+          "PRODUCT_EXPIRED": "2027-04-20",
+          "REGISTRAR": "MULIA FARMA SUCI - Indonesia",
+          "CATEGORY": "Obat"
+        }]
+      }
+      ''';
+
+      final info = BpomService.parseCekBpomJson(
+        sampleJson,
+        requestedNie: 'DTL0816702137A1',
+      );
+      expect(info, isNotNull);
+      expect(info!.nie, 'DTL0816702137A1');
+      expect(info.productName, "Cough's Friend");
+      expect(info.productForm, 'Sirup');
+      expect(info.inferredUnit, 'botol');
+      expect(info.status, 'Berlaku');
+      expect(info.permitExpiryDate, DateTime(2027, 4, 20));
+    },
+  );
+
+  testWidgets(
+    'BarcodeScannerPage mengurai barcode BPOM (90)DTL0816702137A1(91)270420 dan mengambil nama dari BPOM RI',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1.0;
+
+      const employee = UserModel(
+        uid: 'e1',
+        name: 'Karyawan',
+        role: 'employee',
+        hasAdmin: false,
+      );
+      final fakeItems = _FakeItemService([]);
+      final fakeSuppliers = _FakeSupplierService([]);
+      final fakeStock = _FakeStockService();
+      final fakeBpom = _FakeBpomService({
+        'DTL0816702137A1': BpomProductInfo(
+          nie: 'DTL0816702137A1',
+          productName: "Cough's Friend",
+          productForm: 'Sirup',
+          productPackage: 'DUS, 1 BOTOL PLASTIK @ 100 ML',
+          inferredUnit: 'botol',
+          registrar: 'MULIA FARMA SUCI - Indonesia',
+          status: 'Berlaku',
+          permitExpiryDate: DateTime(2027, 4, 20),
+        ),
+      });
+
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        fakeItems.dispose();
+        fakeSuppliers.dispose();
+      });
+
+      await tester.pumpWidget(
+        MyApp(
+          home: BarcodeScannerPage(
+            currentUser: employee,
+            itemService: fakeItems,
+            supplierService: fakeSuppliers,
+            stockService: fakeStock,
+            bpomService: fakeBpom,
+            enableCamera: false,
+            initialScannedCode: '(90)DTL0816702137A1(91)270420',
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Nama obat terisi "Cough's Friend" (bukan string mentah "(90)...")
+      expect(find.text("Cough's Friend"), findsOneWidget);
+      expect(find.text('(90)DTL0816702137A1(91)270420'), findsNothing);
+      expect(find.text('BPOM RI: DTL0816702137A1'), findsOneWidget);
+      expect(find.text('BPOM RI • DTL0816702137A1 (Berlaku)'), findsOneWidget);
+      expect(find.text('Sirup'), findsOneWidget);
+      expect(find.text('botol'), findsAtLeastNWidgets(1));
     },
   );
 }

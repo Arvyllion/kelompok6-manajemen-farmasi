@@ -7,6 +7,7 @@ import 'package:pharmadex/models/batch_model.dart';
 import 'package:pharmadex/models/item_model.dart';
 import 'package:pharmadex/models/supplier_model.dart';
 import 'package:pharmadex/models/user_model.dart';
+import 'package:pharmadex/services/bpom_service.dart';
 import 'package:pharmadex/services/item_service.dart';
 import 'package:pharmadex/services/stock_service.dart';
 import 'package:pharmadex/services/supplier_service.dart';
@@ -24,16 +25,22 @@ class BarcodeScannerPage extends StatefulWidget {
     this.itemService,
     this.supplierService,
     this.stockService,
+    this.bpomService,
     this.enableCamera = true,
+    this.initialScannedCode,
   });
 
   final UserModel currentUser;
   final ItemService? itemService;
   final SupplierService? supplierService;
   final StockService? stockService;
+  final BpomService? bpomService;
 
   /// Nonaktifkan kamera hanya untuk widget test / environment tanpa kamera.
   final bool enableCamera;
+
+  /// Kode awal opsional untuk mensimulasikan hasil pindai (berguna untuk pengujian).
+  final String? initialScannedCode;
 
   @override
   State<BarcodeScannerPage> createState() => _BarcodeScannerPageState();
@@ -45,6 +52,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
   late final SupplierService _supplierService =
       widget.supplierService ?? SupplierService();
   late final StockService _stockService = widget.stockService ?? StockService();
+  late final BpomService _bpomService = widget.bpomService ?? BpomService();
 
   MobileScannerController? _scannerController;
   late final AnimationController _laserController;
@@ -62,6 +70,12 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
   final _priceCtrl = TextEditingController(text: '0');
 
   String _scannedCode = '';
+  BpomParsedBarcode? _parsedBpom;
+  BpomProductInfo? _bpomInfo;
+  bool _lookingUpBpom = false;
+  String? _bpomError;
+  int _bpomLookupSeq = 0;
+  bool _userEditedName = false;
   ItemModel? _matchedItem;
   bool _isAutoMatched = false;
   bool _torchOn = false;
@@ -69,6 +83,9 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
   DateTime? _expiryDate;
   String? _supplierId;
   bool _saving = false;
+
+  String get _canonicalBarcode =>
+      _parsedBpom?.canonicalBarcode ?? _scannedCode.trim();
 
   @override
   void initState() {
@@ -98,6 +115,18 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
       if (!mounted) return;
       setState(() => _suppliers = suppliers);
     });
+
+    if (widget.initialScannedCode != null &&
+        widget.initialScannedCode!.trim().isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _applyDetectedCode(
+            widget.initialScannedCode!.trim(),
+            updateText: true,
+          );
+        }
+      });
+    }
   }
 
   @override
@@ -122,43 +151,81 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
     _applyDetectedCode(raw, updateText: true);
   }
 
-  /// Cocokkan kode barcode/QR dengan daftar obat yang sudah ada di Firestore.
+  /// Cocokkan kode barcode/QR (termasuk barcode 2D BPOM RI) dengan Firestore,
+  /// lalu jika berupa NIE BPOM RI ambil nama & kemasan resmi dari CekBPOM RI.
   void _applyDetectedCode(String raw, {required bool updateText}) {
-    final normalized = raw.toLowerCase();
+    final parsed = BpomBarcodeParser.parse(raw);
+    final normalizedRaw = raw.toLowerCase();
+    final canonical = parsed.canonicalBarcode;
+    final normalizedCanonical = canonical.toLowerCase();
     ItemModel? found;
 
-    // 1. Cocok tepat pada barcode atau ID dokumen
+    // 1. Cocok tepat pada barcode (raw maupun NIE kanonik) atau ID dokumen
     for (final item in _items) {
-      if ((item.barcode.isNotEmpty &&
-              item.barcode.toLowerCase() == normalized) ||
-          item.id.toLowerCase() == normalized) {
+      final itemBarcode = item.barcode.trim().toLowerCase();
+      if ((itemBarcode.isNotEmpty &&
+              (itemBarcode == normalizedRaw ||
+                  itemBarcode == normalizedCanonical)) ||
+          item.id.toLowerCase() == normalizedRaw) {
         found = item;
         break;
       }
     }
 
-    // 2. Cocok berdasarkan nama obat (untuk QR berisi nama produk)
+    // 2. Cocok berdasarkan nama obat (untuk QR berisi nama produk atau prefiks sebelum AI (90))
     if (found == null) {
-      for (final item in _items) {
-        final name = item.name.trim().toLowerCase();
-        if (name.isNotEmpty &&
-            (name == normalized ||
-                normalized.contains(name) ||
-                name.contains(normalized))) {
-          found = item;
-          break;
+      final nameCandidate = parsed.isBpom
+          ? parsed.prefixName?.trim().toLowerCase()
+          : normalizedRaw;
+      if (nameCandidate != null && nameCandidate.isNotEmpty) {
+        for (final item in _items) {
+          final name = item.name.trim().toLowerCase();
+          if (name.isNotEmpty &&
+              (name == nameCandidate ||
+                  nameCandidate.contains(name) ||
+                  name.contains(nameCandidate))) {
+            found = item;
+            break;
+          }
         }
       }
     }
 
+    final shouldLookupBpom =
+        parsed.isBpom &&
+        (_bpomInfo == null ||
+            _bpomInfo!.nie.toUpperCase() != parsed.nie!.toUpperCase());
+
     setState(() {
       _scannedCode = raw;
+      _parsedBpom = parsed;
+      if (updateText) _userEditedName = false;
       _matchedItem = found;
       _isAutoMatched = found != null;
+      if (shouldLookupBpom) {
+        _bpomInfo = null;
+        _bpomError = null;
+      }
+
+      // Isi batch & expiry otomatis jika barcode GS1 memuat AI (10) / AI (17)
+      if (parsed.batchNumber != null &&
+          parsed.batchNumber!.isNotEmpty &&
+          _batchCtrl.text.trim().isEmpty) {
+        _batchCtrl.text = parsed.batchNumber!;
+      }
+      if (parsed.batchExpiryDate != null && _expiryDate == null) {
+        _expiryDate = parsed.batchExpiryDate;
+      }
+
       if (found != null) {
         if (updateText) _productNameCtrl.text = found.name;
         _packageCtrl.text = found.package;
         _unitCtrl.text = found.unit.isEmpty ? 'unit' : found.unit;
+      } else if (parsed.isBpom) {
+        // Jangan pernah masukkan string mentah `(90)...(91)...` ke kolom Nama Obat.
+        if (updateText) {
+          _productNameCtrl.text = parsed.prefixName ?? '';
+        }
       } else if (updateText && _productNameCtrl.text.trim().isEmpty) {
         // Jika kode bukan angka murni (misal QR berisi nama), isikan sebagai saran nama
         final isPureNumeric = RegExp(r'^\d+$').hasMatch(raw);
@@ -167,10 +234,83 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
         }
       }
     });
+
+    if (shouldLookupBpom) {
+      _lookupBpomProduct(parsed.nie!);
+    }
+  }
+
+  Future<void> _lookupBpomProduct(String nie) async {
+    final seq = ++_bpomLookupSeq;
+    setState(() {
+      _lookingUpBpom = true;
+      _bpomError = null;
+    });
+
+    final info = await _bpomService.lookupByNie(nie);
+    if (!mounted || seq != _bpomLookupSeq) return;
+
+    if (info == null) {
+      setState(() {
+        _lookingUpBpom = false;
+        _bpomError =
+            'NIE $nie terdeteksi, namun gagal mengambil nama dari BPOM RI. Silakan ketik nama obat.';
+      });
+      return;
+    }
+
+    // Cek apakah nama produk dari BPOM sudah terdaftar di Firestore
+    ItemModel? matchedByName = _matchedItem;
+    if (matchedByName == null) {
+      final bpomLower = info.productName.trim().toLowerCase();
+      for (final item in _items) {
+        final itemLower = item.name.trim().toLowerCase();
+        if (itemLower == bpomLower) {
+          matchedByName = item;
+          break;
+        }
+      }
+    }
+
+    setState(() {
+      _lookingUpBpom = false;
+      _bpomInfo = info;
+      _bpomError = null;
+
+      if (matchedByName != null) {
+        _matchedItem = matchedByName;
+        _isAutoMatched = true;
+        if (!_userEditedName) {
+          _productNameCtrl.text = matchedByName.name;
+        }
+        _packageCtrl.text = matchedByName.package;
+        _unitCtrl.text = matchedByName.unit.isEmpty
+            ? 'unit'
+            : matchedByName.unit;
+      } else if (!_userEditedName) {
+        _productNameCtrl.text = info.productName;
+        if (info.productForm.isNotEmpty) {
+          _packageCtrl.text = info.productForm;
+        }
+        if (info.inferredUnit.isNotEmpty) {
+          _unitCtrl.text = info.inferredUnit;
+        }
+      }
+    });
   }
 
   /// Dipanggil saat pengguna mengetik/mengoreksi nama obat secara manual.
   void _onProductNameChanged(String value) {
+    // Jika pengguna menempel / memindai langsung string BPOM `(90)...` ke kolom nama,
+    // otomatis urai NIE dan cari nama resminya di CekBPOM RI.
+    if (value.contains('(90)')) {
+      final parsed = BpomBarcodeParser.parse(value);
+      if (parsed.isBpom) {
+        _applyDetectedCode(value.trim(), updateText: true);
+        return;
+      }
+    }
+    _userEditedName = true;
     final q = value.trim().toLowerCase();
     ItemModel? exact;
     if (q.isNotEmpty) {
@@ -309,27 +449,36 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
 
     setState(() => _saving = true);
     try {
+      final canonicalCode = _canonicalBarcode;
       String targetItemId;
       if (_matchedItem != null) {
         targetItemId = _matchedItem!.id;
-        // Simpan barcode ke obat yang sudah ada bila manajer & barcode belum tercatat
-        if (_scannedCode.isNotEmpty &&
+        // Simpan barcode/NIE ke obat yang sudah ada bila manajer & barcode belum tercatat
+        if (canonicalCode.isNotEmpty &&
             _matchedItem!.barcode.isEmpty &&
             widget.currentUser.isManager) {
           await _itemService.updateItem(targetItemId, {
-            'barcode': _scannedCode,
+            'barcode': canonicalCode,
           });
         }
       } else {
         final unitText = _unitCtrl.text.trim();
+        final bpomDesc = _bpomInfo == null
+            ? ''
+            : [
+                'BPOM RI: ${_bpomInfo!.nie}',
+                if (_bpomInfo!.productPackage.isNotEmpty)
+                  _bpomInfo!.productPackage,
+                if (_bpomInfo!.registrar.isNotEmpty) _bpomInfo!.registrar,
+              ].join(' • ');
         targetItemId = await _itemService.createItem(
           ItemModel(
             id: '',
             name: productName,
-            desc: '',
+            desc: bpomDesc,
             package: _packageCtrl.text.trim(),
             unit: unitText.isEmpty ? 'unit' : unitText,
-            barcode: _scannedCode,
+            barcode: canonicalCode,
           ),
         );
       }
@@ -348,9 +497,11 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
         itemId: targetItemId,
         batch: batch,
         actorUid: widget.currentUser.uid,
-        description: _scannedCode.isEmpty
+        description: canonicalCode.isEmpty
             ? 'Input cepat batch baru'
-            : 'Scan barcode ($_scannedCode)',
+            : (_parsedBpom?.isBpom ?? false)
+            ? 'Scan BPOM RI ($canonicalCode)'
+            : 'Scan barcode ($canonicalCode)',
         dateInitiated: _dateArrived,
       );
 
@@ -528,43 +679,60 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF0F172A).withValues(alpha: 0.78),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              _scannedCode.isEmpty
-                                  ? 'Arahkan kamera ke barcode/QR kemasan'
-                                  : 'Kode: $_scannedCode',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            if (_scannedCode.isNotEmpty) ...[
-                              const SizedBox(width: 8),
-                              GestureDetector(
-                                onTap: () => setState(() {
-                                  _scannedCode = '';
-                                  _isAutoMatched = false;
-                                }),
-                                child: const Icon(
-                                  Icons.refresh_rounded,
-                                  color: Colors.white70,
-                                  size: 16,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(
+                              0xFF0F172A,
+                            ).withValues(alpha: 0.78),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  _scannedCode.isEmpty
+                                      ? 'Arahkan kamera ke barcode/QR kemasan'
+                                      : (_parsedBpom?.isBpom ?? false)
+                                      ? 'BPOM RI: ${_parsedBpom!.nie}'
+                                      : 'Kode: $_scannedCode',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
+                              if (_scannedCode.isNotEmpty) ...[
+                                const SizedBox(width: 8),
+                                GestureDetector(
+                                  onTap: () => setState(() {
+                                    _bpomLookupSeq++;
+                                    _scannedCode = '';
+                                    _parsedBpom = null;
+                                    _bpomInfo = null;
+                                    _bpomError = null;
+                                    _lookingUpBpom = false;
+                                    _isAutoMatched = false;
+                                    _userEditedName = false;
+                                  }),
+                                  child: const Icon(
+                                    Icons.refresh_rounded,
+                                    color: Colors.white70,
+                                    size: 16,
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ],
@@ -668,17 +836,34 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                                     context,
                                   ),
                                 )
-                              else if (_productNameCtrl.text.trim().isNotEmpty)
-                                StatusBadge(
-                                  label: 'Obat Baru',
-                                  foregroundColor: AppColors.warningFg(context),
-                                  backgroundColor: AppColors.warningBg(context),
-                                ),
+                                else if (_productNameCtrl.text.trim().isNotEmpty)
+                                  StatusBadge(
+                                    label: _bpomInfo != null
+                                        ? 'BPOM RI'
+                                        : 'Obat Baru',
+                                    icon: _bpomInfo != null
+                                        ? Icons.verified_rounded
+                                        : null,
+                                    foregroundColor: _bpomInfo != null
+                                        ? AppColors.safeFg(context)
+                                        : AppColors.warningFg(context),
+                                    backgroundColor: _bpomInfo != null
+                                        ? AppColors.safeBg(context)
+                                        : AppColors.warningBg(context),
+                                  ),
                             ],
                           ),
                         ),
                       ),
                     ),
+
+                    // Info / Status Pencarian BPOM RI
+                    if (_lookingUpBpom ||
+                        _bpomInfo != null ||
+                        _bpomError != null) ...[
+                      const SizedBox(height: 8),
+                      _buildBpomStatusBanner(context, fmt),
+                    ],
 
                     // Jika obat baru, tampilkan input singkat Kemasan & Satuan
                     if (_matchedItem == null &&
@@ -913,6 +1098,144 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
               ),
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBpomStatusBanner(BuildContext context, DateFormat fmt) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    if (_lookingUpBpom) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: AppColors.softBlueBg(context),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: colorScheme.primary,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Mengambil data produk dari BPOM RI (${_parsedBpom?.nie ?? ''})...',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: colorScheme.primary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_bpomInfo != null) {
+      final info = _bpomInfo!;
+      final nieExp = _parsedBpom?.nieExpiryDate ?? info.permitExpiryDate;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: AppColors.safeBg(context),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: AppColors.safe.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.verified_outlined,
+                  size: 15,
+                  color: AppColors.safeFg(context),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'BPOM RI • ${info.nie}${info.status.isNotEmpty ? ' (${info.status})' : ''}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.safeFg(context),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (info.productPackage.isNotEmpty || info.registrar.isNotEmpty) ...[
+              const SizedBox(height: 3),
+              Text(
+                [
+                  if (info.productPackage.isNotEmpty) info.productPackage,
+                  if (info.registrar.isNotEmpty) info.registrar,
+                ].join(' • '),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppColors.safeFg(context).withValues(alpha: 0.9),
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+            if (nieExp != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                'Masa berlaku NIE: ${fmt.format(nieExp)} (isi tanggal ED kemasan pada kolom Expiry)',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: AppColors.safeFg(context).withValues(alpha: 0.78),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.warningBg(context),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.info_outline_rounded,
+            size: 16,
+            color: AppColors.warningFg(context),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _bpomError ?? '',
+              style: TextStyle(
+                fontSize: 11.5,
+                color: AppColors.warningFg(context),
+              ),
+            ),
+          ),
+          if (_parsedBpom?.nie != null)
+            TextButton(
+              onPressed: () => _lookupBpomProduct(_parsedBpom!.nie!),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+              ),
+              child: const Text('Coba Lagi', style: TextStyle(fontSize: 11.5)),
+            ),
         ],
       ),
     );
