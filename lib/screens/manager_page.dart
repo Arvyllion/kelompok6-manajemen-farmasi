@@ -53,26 +53,56 @@ class ManagerPage extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        // ── Manager profile header ─────────────────────────────────
+        // ── Manager profile header (matching 07_panel_manajer.png) ─
         Card(
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 6,
-            ),
-            leading: TintedIconBox(
-              icon: Icons.shield_rounded,
-              color: colorScheme.primary,
-              backgroundColor: AppColors.softBlueBg(context),
-            ),
-            title: Text(
-              currentUser.name.isEmpty ? 'Manajer' : currentUser.name,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: Text(
-              currentUser.contact.isEmpty
-                  ? currentUser.roleLabel
-                  : '${currentUser.roleLabel}  •  ${currentUser.contact}',
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 26,
+                  backgroundColor: colorScheme.primary,
+                  child: Text(
+                    userInitials(
+                      currentUser.name.isEmpty ? 'Manajer' : currentUser.name,
+                    ),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        currentUser.name.isEmpty ? 'Manajer' : currentUser.name,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      StatusBadge(
+                        label: currentUser.roleLabel,
+                        foregroundColor: colorScheme.primary,
+                        backgroundColor: AppColors.softBlueBg(context),
+                      ),
+                      if (currentUser.contact.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          currentUser.contact,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -85,92 +115,50 @@ class ManagerPage extends StatelessWidget {
           batchService: _batchService,
         ),
 
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
 
-        // ── Management actions ─────────────────────────────────────
+        // ── Management actions (individual elevated cards per 07_panel_manajer.png) ─
         Text(
           'Manajemen Apotek',
           style: Theme.of(
             context,
           ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 8),
-        Card(
-          child: Column(
-            children: [
-              ListTile(
-                leading: TintedIconBox(
-                  icon: Icons.medication_rounded,
-                  color: colorScheme.primary,
-                  backgroundColor: AppColors.softBlueBg(context),
-                  size: 38,
-                  iconSize: 19,
-                ),
-                title: const Text(
-                  'Kelola Data Obat',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: const Text('Tambah, ubah, atau hapus item obat'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _openManageItems(context),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: TintedIconBox(
-                  icon: Icons.local_shipping_outlined,
-                  color: AppColors.safe,
-                  backgroundColor: AppColors.safeBg(context),
-                  size: 38,
-                  iconSize: 19,
-                ),
-                title: const Text(
-                  'Kelola Data Pemasok',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: const Text('Tambah, ubah, atau hapus pemasok'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _openManageSuppliers(context),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: TintedIconBox(
-                  icon: Icons.tune_rounded,
-                  color: AppColors.warning,
-                  backgroundColor: AppColors.warningBg(context),
-                  size: 38,
-                  iconSize: 19,
-                ),
-                title: const Text(
-                  'Koreksi Stok Batch',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: const Text(
-                  'Ubah seluruh detail batch dan perbaiki kesalahan pencatatan',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showStockCorrectionSheet(context),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: TintedIconBox(
-                  icon: Icons.people_outline_rounded,
-                  color: colorScheme.primary,
-                  backgroundColor: AppColors.softBlueBg(context),
-                  size: 38,
-                  iconSize: 19,
-                ),
-                title: const Text(
-                  'Kelola Pengguna',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: const Text(
-                  'Promosikan tamu ke karyawan atau cabut akses karyawan',
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showUsersSheet(context),
-              ),
-            ],
-          ),
+        const SizedBox(height: 10),
+        _ManagerActionCard(
+          icon: Icons.medication_rounded,
+          iconColor: colorScheme.primary,
+          iconBg: AppColors.softBlueBg(context),
+          title: 'Kelola Data Obat',
+          subtitle: 'Tambah, ubah, atau hapus item obat',
+          onTap: () => _openManageItems(context),
+        ),
+        const SizedBox(height: 10),
+        _ManagerActionCard(
+          icon: Icons.local_shipping_outlined,
+          iconColor: AppColors.safe,
+          iconBg: AppColors.safeBg(context),
+          title: 'Kelola Data Pemasok',
+          subtitle: 'Tambah, ubah, atau hapus pemasok',
+          onTap: () => _openManageSuppliers(context),
+        ),
+        const SizedBox(height: 10),
+        _ManagerActionCard(
+          icon: Icons.tune_rounded,
+          iconColor: AppColors.warning,
+          iconBg: AppColors.warningBg(context),
+          title: 'Koreksi Stok Batch',
+          subtitle: 'Ubah seluruh detail batch dan perbaiki kesalahan pencatatan',
+          onTap: () => _showStockCorrectionSheet(context),
+        ),
+        const SizedBox(height: 10),
+        _ManagerActionCard(
+          icon: Icons.people_outline_rounded,
+          iconColor: colorScheme.primary,
+          iconBg: AppColors.softBlueBg(context),
+          title: 'Kelola Pengguna',
+          subtitle: 'Promosikan tamu ke karyawan atau cabut akses karyawan',
+          onTap: () => _showUsersSheet(context),
         ),
 
         const SizedBox(height: 16),
@@ -396,53 +384,132 @@ class _OwnerMetricsSectionState extends State<_OwnerMetricsSection> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: AppColors.dangerBg(context),
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: AppColors.danger.withValues(alpha: 0.25),
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'Estimasi Kerugian Expired',
-                    style: TextStyle(
-                      color: AppColors.dangerFg(context),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Estimasi Kerugian Expired',
+                      style: TextStyle(
+                        color: AppColors.dangerFg(context),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    color: AppColors.dangerFg(context),
-                    size: 20,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Text(
-                formatRupiah(expiredLoss),
-                style: TextStyle(
-                  color: AppColors.dangerFg(context),
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
+                    const SizedBox(height: 4),
+                    Text(
+                      formatRupiah(expiredLoss),
+                      style: TextStyle(
+                        color: AppColors.dangerFg(context),
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '$expiredCount batch sudah expired  •  $nearCount hampir expired',
+                      style: TextStyle(
+                        color: AppColors.dangerFg(
+                          context,
+                        ).withValues(alpha: 0.85),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                '$expiredCount batch sudah expired  •  $nearCount hampir expired',
-                style: TextStyle(
-                  color: AppColors.dangerFg(context).withValues(alpha: 0.85),
-                  fontSize: 12,
+              const SizedBox(width: 12),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.danger.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.warning_rounded,
+                  color: AppColors.dangerFg(context),
+                  size: 22,
                 ),
               ),
             ],
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ManagerActionCard extends StatelessWidget {
+  const _ManagerActionCard({
+    required this.icon,
+    required this.iconColor,
+    required this.iconBg,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBg;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return AccentCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      child: Row(
+        children: [
+          TintedIconBox(
+            icon: icon,
+            color: iconColor,
+            backgroundColor: iconBg,
+            size: 40,
+            iconSize: 20,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Icon(
+            Icons.chevron_right_rounded,
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -629,9 +696,9 @@ class _ManageItemsPageState extends State<_ManageItemsPage> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Kelola Data Obat')),
-      floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.add),
-        label: const Text('Tambah Obat'),
+      floatingActionButton: SoftBlueFab(
+        heroTag: 'manage_items_fab',
+        label: 'Tambah Obat',
         onPressed: () => _showItemForm(),
       ),
       body: Column(
@@ -1002,9 +1069,9 @@ class _ManageSuppliersPageState extends State<_ManageSuppliersPage> {
 
     return Scaffold(
       appBar: AppBar(title: const Text('Kelola Data Pemasok')),
-      floatingActionButton: FloatingActionButton.extended(
-        icon: const Icon(Icons.add),
-        label: const Text('Tambah Pemasok'),
+      floatingActionButton: SoftBlueFab(
+        heroTag: 'manage_suppliers_fab',
+        label: 'Tambah Pemasok',
         onPressed: () => _showSupplierForm(),
       ),
       body: Column(

@@ -8,9 +8,9 @@ class SortOption<T> {
   final String label;
 }
 
-/// Bar pengurutan 2-selektor:
-/// - Selektor 1: Pilih kategori urutan (Dropdown)
-/// - Selektor 2: Pilih arah urutan (Naik / Turun)
+/// Bar pengurutan 2-selektor bergaya pil elevated dari desain Figma terbaru:
+/// - Selektor 1: Pilih kategori urutan (ikon filter biru + dropdown)
+/// - Selektor 2: Pilih arah urutan (Naik ↑ / Turun ↓)
 class CategorizedSortBar<T> extends StatelessWidget {
   const CategorizedSortBar({
     super.key,
@@ -34,6 +34,16 @@ class CategorizedSortBar<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final boxShadows = isDark
+        ? null
+        : [
+            BoxShadow(
+              color: const Color(0xFF0F172A).withValues(alpha: 0.045),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ];
 
     return Padding(
       padding: padding,
@@ -55,23 +65,26 @@ class CategorizedSortBar<T> extends StatelessWidget {
               // ── Selector 1: Kategori ─────────────────────────────────
               Expanded(
                 child: Container(
-                  height: 38,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  height: 42,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
                     color: colorScheme.surface,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: colorScheme.outline.withValues(alpha: 0.7),
+                      color: colorScheme.outline.withValues(
+                        alpha: isDark ? 0.5 : 0.4,
+                      ),
                     ),
+                    boxShadow: boxShadows,
                   ),
                   child: Row(
                     children: [
                       Icon(
-                        Icons.sort_rounded,
+                        Icons.filter_alt_rounded,
                         size: 16,
                         color: colorScheme.primary,
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: DropdownButtonHideUnderline(
                           child: DropdownButton<T>(
@@ -109,21 +122,24 @@ class CategorizedSortBar<T> extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
 
               // ── Selector 2: Naik / Turun ─────────────────────────────
               InkWell(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(16),
                 onTap: () => onDirectionChanged(!ascending),
                 child: Container(
-                  height: 38,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  height: 42,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer.withValues(alpha: 0.65),
-                    borderRadius: BorderRadius.circular(10),
+                    color: colorScheme.surface,
+                    borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: colorScheme.primary.withValues(alpha: 0.25),
+                      color: colorScheme.outline.withValues(
+                        alpha: isDark ? 0.5 : 0.4,
+                      ),
                     ),
+                    boxShadow: boxShadows,
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -135,13 +151,13 @@ class CategorizedSortBar<T> extends StatelessWidget {
                         size: 15,
                         color: colorScheme.primary,
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 5),
                       Text(
                         ascending ? 'Naik' : 'Turun',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: colorScheme.primary,
+                          color: colorScheme.onSurface,
                         ),
                       ),
                     ],

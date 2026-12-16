@@ -145,12 +145,14 @@ class MyApp extends StatelessWidget {
       ),
       cardTheme: CardThemeData(
         color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-        elevation: 0,
+        elevation: isDark ? 0 : 1.5,
+        shadowColor: const Color(0xFF0F172A).withValues(alpha: 0.08),
+        surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(18),
           side: BorderSide(
-            color: colorScheme.outline.withValues(alpha: isDark ? 0.5 : 0.7),
+            color: colorScheme.outline.withValues(alpha: isDark ? 0.45 : 0.35),
           ),
         ),
       ),

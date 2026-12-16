@@ -32,7 +32,22 @@ String formatNumber(int value) {
   return '${isNegative ? '-' : ''}${buffer.toString()}';
 }
 
-/// Kartu Hero Gradien Biru khas Best Design (Dashboard & Owner Dashboard).
+/// Ambil 1–2 huruf inisial nama pengguna (mis. "Budi Santoso" -> "BS").
+String userInitials(String name) {
+  final parts = name
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return 'P';
+  if (parts.length == 1) {
+    final w = parts.first;
+    return w.length >= 2 ? w.substring(0, 2).toUpperCase() : w[0].toUpperCase();
+  }
+  return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+}
+
+/// Kartu Hero Gradien Biru khas Figma Pharmadex (Dashboard & Panel Manajer).
 class HeroBlueCard extends StatelessWidget {
   const HeroBlueCard({super.key, required this.child, this.padding});
 
@@ -67,7 +82,7 @@ class HeroBlueCard extends StatelessWidget {
   }
 }
 
-/// Kotak ikon berwarna lembut (40x40 rounded 12px) khas Best Design.
+/// Kotak ikon berwarna lembut (40x40 rounded 12px) khas Figma Pharmadex.
 class TintedIconBox extends StatelessWidget {
   const TintedIconBox({
     super.key,
@@ -100,7 +115,7 @@ class TintedIconBox extends StatelessWidget {
   }
 }
 
-/// Pill status badge (mis. "Aman", "Hampir Expired", "Expired", "Stok Kritis").
+/// Pill status badge (mis. "Aman", "Hampir Expired", "Expired", "Stok Kritis", "Selesai").
 class StatusBadge extends StatelessWidget {
   const StatusBadge({
     super.key,
@@ -156,8 +171,7 @@ class StatusBadge extends StatelessWidget {
   }
 }
 
-/// Kartu putih/gelap dengan garis aksen warna di sisi kiri (4px),
-/// seperti kartu obat di frame "Pharmadex Daftar Obat" & "Detail Obat".
+/// Kartu putih/gelap elevated dengan soft shadow dan opsional garis aksen kiri (4px).
 class AccentCard extends StatelessWidget {
   const AccentCard({
     super.key,
@@ -166,6 +180,7 @@ class AccentCard extends StatelessWidget {
     this.onTap,
     this.padding = const EdgeInsets.all(14),
     this.margin,
+    this.borderRadius = 18,
   });
 
   final Widget child;
@@ -173,6 +188,7 @@ class AccentCard extends StatelessWidget {
   final VoidCallback? onTap;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry? margin;
+  final double borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -183,22 +199,22 @@ class AccentCard extends StatelessWidget {
       margin: margin,
       decoration: BoxDecoration(
         color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(
-          color: colorScheme.outline.withValues(alpha: isDark ? 0.55 : 0.65),
+          color: colorScheme.outline.withValues(alpha: isDark ? 0.45 : 0.4),
         ),
         boxShadow: isDark
             ? null
             : [
                 BoxShadow(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.05),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
                 ),
               ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(borderRadius - 1),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
@@ -222,7 +238,7 @@ class AccentCard extends StatelessWidget {
   }
 }
 
-/// Kolom pencarian rounded khas Best Design.
+/// Kolom pencarian rounded elevated khas desain Figma terbaru.
 class SearchInputBar extends StatelessWidget {
   const SearchInputBar({
     super.key,
@@ -245,17 +261,17 @@ class SearchInputBar extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: colorScheme.surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: colorScheme.outline.withValues(alpha: isDark ? 0.55 : 0.7),
+          color: colorScheme.outline.withValues(alpha: isDark ? 0.5 : 0.45),
         ),
         boxShadow: isDark
             ? null
             : [
                 BoxShadow(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.03),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.045),
+                  blurRadius: 12,
+                  offset: const Offset(0, 3),
                 ),
               ],
       ),
@@ -263,6 +279,7 @@ class SearchInputBar extends StatelessWidget {
         controller: controller,
         onChanged: onChanged,
         decoration: InputDecoration(
+          filled: false,
           hintText: hintText,
           prefixIcon: Icon(
             Icons.search_rounded,
@@ -274,11 +291,151 @@ class SearchInputBar extends StatelessWidget {
           enabledBorder: InputBorder.none,
           focusedBorder: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 12,
+            horizontal: 16,
+            vertical: 13,
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Kartu Ekspor Laporan (PDF / Excel) – placeholder UI sesuai desain Figma terbaru.
+class ExportReportCard extends StatefulWidget {
+  const ExportReportCard({super.key, required this.onExportPressed});
+
+  final ValueChanged<String> onExportPressed;
+
+  @override
+  State<ExportReportCard> createState() => _ExportReportCardState();
+}
+
+class _ExportReportCardState extends State<ExportReportCard> {
+  String _selectedFormat = 'PDF';
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: isDark
+            ? colorScheme.primaryContainer.withValues(alpha: 0.35)
+            : const Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: colorScheme.primary.withValues(alpha: isDark ? 0.35 : 0.18),
+        ),
+      ),
+      child: Column(
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: () => widget.onExportPressed(_selectedFormat),
+              style: FilledButton.styleFrom(
+                backgroundColor: isDark
+                    ? colorScheme.primary.withValues(alpha: 0.25)
+                    : const Color(0xFFDBEAFE),
+                foregroundColor: isDark
+                    ? const Color(0xFF93C5FD)
+                    : AppColors.primaryDeep,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              icon: const Icon(Icons.download_rounded, size: 18),
+              label: Text(
+                'Ekspor Laporan ($_selectedFormat)',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Text(
+                'FORMAT',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(width: 10),
+              _formatPill(context, 'PDF'),
+              const SizedBox(width: 8),
+              _formatPill(context, 'Excel'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _formatPill(BuildContext context, String format) {
+    final selected = _selectedFormat == format;
+    final colorScheme = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: () => setState(() => _selectedFormat = format),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? colorScheme.primary : colorScheme.surface,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected
+                ? colorScheme.primary
+                : colorScheme.primary.withValues(alpha: 0.45),
+          ),
+        ),
+        child: Text(
+          format,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: selected ? Colors.white : colorScheme.primary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tombol FAB pil biru lembut khas desain Figma terbaru ("+ Tambah Obat", "+ Tambah Pemasok").
+class SoftBlueFab extends StatelessWidget {
+  const SoftBlueFab({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon = Icons.add_rounded,
+    this.heroTag,
+  });
+
+  final String label;
+  final VoidCallback onPressed;
+  final IconData icon;
+  final Object? heroTag;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return FloatingActionButton.extended(
+      heroTag: heroTag,
+      onPressed: onPressed,
+      elevation: 3,
+      backgroundColor: isDark
+          ? const Color(0xFF1E3A8A)
+          : const Color(0xFFDBEAFE),
+      foregroundColor: isDark ? const Color(0xFFDBEAFE) : AppColors.primaryDeep,
+      shape: const StadiumBorder(),
+      icon: Icon(icon, size: 20),
+      label: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
     );
   }
 }
