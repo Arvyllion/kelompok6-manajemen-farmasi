@@ -14,6 +14,7 @@ import 'package:pharmadex/services/config_service.dart';
 import 'package:pharmadex/services/history_service.dart';
 import 'package:pharmadex/services/item_service.dart';
 import 'package:pharmadex/theme/app_colors.dart';
+import 'package:pharmadex/utils/expiry_helper.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 import 'package:pharmadex/widgets/sort_bar.dart';
 
@@ -128,7 +129,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final now = DateTime.now();
-    final soon = now.add(const Duration(days: 30));
+    final soon = ExpiryHelper.nearExpiryCutoff(now);
     final todayStart = DateTime(now.year, now.month, now.day);
 
     return StreamBuilder<GlobalConfigModel>(
@@ -166,7 +167,7 @@ class _HomePageState extends State<HomePage> {
                 );
                 addedToAction = true;
               }
-            } else if (b.expiryDate.isBefore(soon)) {
+            } else if (!b.expiryDate.isAfter(soon)) {
               nearExpiryBatches++;
               if (!addedToAction) {
                 actionItems.add(
@@ -808,14 +809,15 @@ class _DashboardItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final now = DateTime.now();
-    final soon = now.add(const Duration(days: 30));
     final total = batches.fold<int>(0, (s, b) => s + b.count);
     final unit = item.unit.isEmpty ? 'unit' : item.unit;
     final nearest = batches.isNotEmpty ? batches.first : null;
 
-    final isExpired = nearest != null && nearest.expiryDate.isBefore(now);
+    final isExpired =
+        nearest != null && ExpiryHelper.isExpired(nearest.expiryDate, now: now);
     final isNear =
-        nearest != null && !isExpired && nearest.expiryDate.isBefore(soon);
+        nearest != null &&
+        ExpiryHelper.isNearExpiry(nearest.expiryDate, now: now);
     final isLow = total < 10;
 
     final Color accent;

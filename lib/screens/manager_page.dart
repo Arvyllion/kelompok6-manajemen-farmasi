@@ -14,6 +14,7 @@ import 'package:pharmadex/services/stock_service.dart';
 import 'package:pharmadex/services/supplier_service.dart';
 import 'package:pharmadex/services/user_service.dart';
 import 'package:pharmadex/theme/app_colors.dart';
+import 'package:pharmadex/utils/expiry_helper.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 import 'package:pharmadex/widgets/item_form_dialog.dart';
 import 'package:pharmadex/widgets/sort_bar.dart';
@@ -293,7 +294,6 @@ class _OwnerMetricsSectionState extends State<_OwnerMetricsSection> {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final soon = now.add(const Duration(days: 30));
 
     int totalAsset = 0;
     int expiredLoss = 0;
@@ -303,10 +303,10 @@ class _OwnerMetricsSectionState extends State<_OwnerMetricsSection> {
     for (final batches in _batchesByItem.values) {
       for (final b in batches) {
         totalAsset += b.totalPurchasePrice;
-        if (b.expiryDate.isBefore(now)) {
+        if (ExpiryHelper.isExpired(b.expiryDate, now: now)) {
           expiredCount++;
           expiredLoss += b.totalPurchasePrice;
-        } else if (b.expiryDate.isBefore(soon)) {
+        } else if (ExpiryHelper.isNearExpiry(b.expiryDate, now: now)) {
           nearCount++;
         }
       }

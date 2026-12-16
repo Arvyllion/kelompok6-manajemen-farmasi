@@ -16,14 +16,18 @@ import 'package:pharmadex/screens/guest_page.dart';
 import 'package:pharmadex/screens/login_page.dart';
 import 'package:pharmadex/screens/manager_page.dart';
 import 'package:pharmadex/screens/profile_page.dart';
+import 'package:pharmadex/screens/report_page.dart';
 import 'package:pharmadex/screens/splash_screen.dart';
 import 'package:pharmadex/screens/stock_management_page.dart';
 import 'package:pharmadex/screens/supplier_detail_page.dart';
+import 'package:pharmadex/utils/expiry_helper.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 import 'package:pharmadex/services/batch_service.dart';
 import 'package:pharmadex/services/config_service.dart';
+import 'package:pharmadex/services/history_service.dart';
 import 'package:pharmadex/services/item_service.dart';
 import 'package:pharmadex/services/notification_service.dart';
+import 'package:pharmadex/services/report_export_service.dart';
 import 'package:pharmadex/services/stock_service.dart';
 import 'package:pharmadex/services/supplier_service.dart';
 import 'package:pharmadex/services/user_service.dart';
@@ -188,6 +192,20 @@ class _FakeBatchService extends BatchService {
     bool includeZeroCount = false,
   }) async* {
     yield List.of(_batchesByItem[itemId] ?? const []);
+  }
+}
+
+class _FakeHistoryService extends HistoryService {
+  _FakeHistoryService(this._flowsBySet);
+  final Map<String, List<HistoryModel>> _flowsBySet;
+
+  @override
+  Stream<List<HistoryModel>> watchFlows(
+    String setId, {
+    String? itemId,
+    FlowType? flowType,
+  }) async* {
+    yield List.of(_flowsBySet[setId] ?? const []);
   }
 }
 
@@ -891,4 +909,293 @@ void main() {
     await tester.pump();
     expect(exportedFormat, 'Excel');
   });
+
+  test('ExpiryHelper menggunakan ambang batas tepat 3 bulan sebelum kedaluwarsa', () {
+    final now = DateTime(2026, 11, 30, 10, 0);
+
+    // Month-end clamping: 30 Nov 2026 + 3 bulan = 28 Feb 2027
+    expect(ExpiryHelper.nearExpiryCutoff(now), DateTime(2027, 2, 28, 10, 0));
+
+    // Sudah lewat -> expired
+    expect(
+      ExpiryHelper.statusForDate(DateTime(2026, 11, 29), now: now),
+      ExpiryStatus.expired,
+    );
+    // 2 bulan lagi -> nearExpiry (<= 3 bulan)
+    expect(
+      ExpiryHelper.statusForDate(DateTime(2027, 1, 30), now: now),
+      ExpiryStatus.nearExpiry,
+    );
+    // Tepat di batas 3 bulan -> nearExpiry
+    expect(
+      ExpiryHelper.statusForDate(DateTime(2027, 2, 28, 10, 0), now: now),
+      ExpiryStatus.nearExpiry,
+    );
+    // 4 bulan lagi -> safe
+    expect(
+      ExpiryHelper.statusForDate(DateTime(2027, 3, 30), now: now),
+      ExpiryStatus.safe,
+    );
+  });
+
+  test(
+    'ReportExportService menghitung agregat mutasi, kualitas pemasok, rugi exp, dan menghasilkan PDF + Excel valid',
+    () async {
+      final now = DateTime(2026, 12, 16);
+      const items = [
+        ItemModel(
+          id: 'i1',
+          name: 'Paracetamol 500 mg',
+          desc: '',
+          package: 'Tablet',
+          unit: 'strip',
+        ),
+        ItemModel(
+          id: 'i2',
+          name: 'Amoxicillin 500 mg',
+          desc: '',
+          package: 'Kapsul',
+          unit: 'strip',
+        ),
+      ];
+      const suppliers = [
+        SupplierModel(
+          id: 's1',
+          name: 'PT Kimia Farma',
+          desc: '',
+          type: 'PBF',
+          location: 'Jakarta',
+        ),
+        SupplierModel(
+          id: 's2',
+          name: 'PT Cepat Exp',
+          desc: '',
+          type: 'PBF',
+          location: 'Bandung',
+        ),
+      ];
+      final batchesByItem = {
+        'i1': [
+          // Masa simpan 365 hari, aman (> 3 bulan dari 16 Des 2026)
+          BatchModel(
+            id: 'b1',
+            name: 'PCT-SAFE',
+            dateArrived: DateTime(2026, 12, 1),
+            expiryDate: DateTime(2027, 12, 1),
+            count: 50,
+            supplierId: 's1',
+            totalPurchasePrice: 500000,
+          ),
+          // Masa simpan 100 hari, hampir expired (<= 3 bulan dari 16 Des 2026 -> 15 Feb 2027)
+          BatchModel(
+            id: 'b2',
+            name: 'PCT-NEAR',
+            dateArrived: DateTime(2026, 11, 7),
+            expiryDate: DateTime(2027, 2, 15),
+            count: 20,
+            supplierId: 's2',
+            totalPurchasePrice: 200000,
+          ),
+        ],
+        'i2': [
+          // Sudah expired (1 Des 2026 < 16 Des 2026), masa simpan 60 hari
+          BatchModel(
+            id: 'b3',
+            name: 'AMX-EXP',
+            dateArrived: DateTime(2026, 10, 2),
+            expiryDate: DateTime(2026, 12, 1),
+            count: 10,
+            supplierId: 's2',
+            totalPurchasePrice: 300000,
+          ),
+        ],
+      };
+      final flows = [
+        HistoryModel(
+          setId: '2026-12',
+          flow: ItemFlowModel(
+            id: 'f1',
+            itemId: 'i1',
+            referenceType: ReferenceType.supplier,
+            referenceId: 's1',
+            flowType: FlowType.incoming,
+            count: 50,
+            dateInitiated: DateTime(2026, 12, 1),
+            desc: 'Masuk batch PCT-SAFE',
+          ),
+        ),
+        HistoryModel(
+          setId: '2026-12',
+          flow: ItemFlowModel(
+            id: 'f2',
+            itemId: 'i1',
+            referenceType: ReferenceType.user,
+            referenceId: 'u1',
+            flowType: FlowType.outgoing,
+            count: 12,
+            dateInitiated: DateTime(2026, 12, 10),
+            desc: 'Penjualan',
+          ),
+        ),
+      ];
+
+      final agg = ReportExportService.aggregate(
+        from: DateTime(2026, 12, 1),
+        to: now,
+        items: items,
+        batchesByItem: batchesByItem,
+        flows: flows,
+        suppliers: suppliers,
+        now: now,
+      );
+
+      // Verifikasi mutasi agregat
+      expect(agg.mutations.length, 1);
+      expect(agg.mutations.first.incomingCount, 50);
+      expect(agg.mutations.first.outgoingCount, 12);
+      expect(agg.mutations.first.netChange, 38);
+      expect(agg.mutations.first.sourcesSummary, contains('PT Kimia Farma'));
+
+      // Verifikasi kualitas pemasok (PT Kimia Farma 365 hari > rata-rata 175 hari > PT Cepat Exp 80 hari)
+      expect(agg.supplierQualities.length, 2);
+      expect(agg.supplierQualities.first.supplierName, 'PT Kimia Farma');
+      expect(agg.supplierQualities.first.deltaVsOverallDays, greaterThan(0));
+      expect(agg.supplierQualities.last.supplierName, 'PT Cepat Exp');
+      expect(agg.supplierQualities.last.deltaVsOverallDays, lessThan(0));
+
+      // Verifikasi laba/rugi kedaluwarsa (modal 1.000.000, aman 500.000, risiko 200.000, rugi exp 300.000)
+      expect(agg.totalInvestment, 1000000);
+      expect(agg.totalSafeValue, 500000);
+      expect(agg.totalAtRiskValue, 200000);
+      expect(agg.totalExpiredLoss, 300000);
+      expect(agg.overallLossRatioPercent, closeTo(30.0, 0.01));
+
+      // Verifikasi file PDF (%PDF) & Excel (.xlsx ZIP header PK)
+      final specs = ReportExportService.buildTableSpecs(agg);
+      expect(specs.length, 4); // Mutasi, Kualitas Pemasok, Kualitas Obat, Rugi Exp
+
+      final pdfBytes = await ReportExportService.buildPdfBytes(specs);
+      expect(pdfBytes.length, greaterThan(500));
+      expect(pdfBytes.sublist(0, 4), [0x25, 0x50, 0x44, 0x46]); // %PDF
+
+      final excelBytes = ReportExportService.buildExcelBytes(specs);
+      expect(excelBytes.length, greaterThan(500));
+      expect(excelBytes.sublist(0, 2), [0x50, 0x4B]); // PK (XLSX zip)
+    },
+  );
+
+  testWidgets(
+    'ReportPage menavigasi 3 sub-laporan via IndexedStack (Mutasi Stok, Kualitas, Rugi Exp.)',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1.0;
+
+      final now = DateTime.now();
+      final setId = HistoryModel.monthlySetId(now);
+      const user = UserModel(
+        uid: 'm1',
+        name: 'Manajer',
+        role: 'manager',
+        hasAdmin: true,
+      );
+      final fakeItems = _FakeItemService([
+        const ItemModel(
+          id: 'i1',
+          name: 'Paracetamol 500 mg',
+          desc: '',
+          package: 'Tablet',
+          unit: 'strip',
+        ),
+      ]);
+      final fakeSuppliers = _FakeSupplierService([
+        const SupplierModel(
+          id: 's1',
+          name: 'PT Kimia Farma',
+          desc: '',
+          type: 'PBF',
+          location: 'Jakarta',
+        ),
+      ]);
+      final fakeBatches = _FakeBatchService({
+        'i1': [
+          BatchModel(
+            id: 'b1',
+            name: 'PCT-01',
+            dateArrived: now.subtract(const Duration(days: 10)),
+            expiryDate: now.add(const Duration(days: 45)), // <= 3 bulan (Hampir Exp)
+            count: 30,
+            supplierId: 's1',
+            totalPurchasePrice: 450000,
+          ),
+        ],
+      });
+      final fakeHistory = _FakeHistoryService({
+        setId: [
+          HistoryModel(
+            setId: setId,
+            flow: ItemFlowModel(
+              id: 'f1',
+              itemId: 'i1',
+              referenceType: ReferenceType.supplier,
+              referenceId: 's1',
+              flowType: FlowType.incoming,
+              count: 30,
+              dateInitiated: now.subtract(const Duration(days: 1)),
+              desc: 'Stok masuk baru',
+            ),
+          ),
+        ],
+      });
+
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        fakeItems.dispose();
+        fakeSuppliers.dispose();
+      });
+
+      await tester.pumpWidget(
+        MyApp(
+          home: Scaffold(
+            body: ReportPage(
+              currentUser: user,
+              historyService: fakeHistory,
+              supplierService: fakeSuppliers,
+              itemService: fakeItems,
+              batchService: fakeBatches,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Verifikasi IndexedStack aktif di indeks 0 (Mutasi Stok)
+      const stackKey = ValueKey('report_indexed_stack');
+      final stack0 = tester.widget<IndexedStack>(find.byKey(stackKey));
+      expect(stack0.index, 0);
+      expect(find.text('Tabel Agregat Mutasi per Obat'), findsOneWidget);
+
+      // Pindah ke indeks 1 (Kualitas Obat & Pemasok)
+      await tester.tap(find.text('Kualitas'));
+      await tester.pumpAndSettle();
+      final stack1 = tester.widget<IndexedStack>(find.byKey(stackKey));
+      expect(stack1.index, 1);
+      expect(find.text('Rata-rata Masa Simpan Semua Pemasok'), findsOneWidget);
+      expect(
+        find.text('Kualitas Batch per Pemasok (vs Rata-rata Umum)'),
+        findsOneWidget,
+      );
+
+      // Pindah ke indeks 2 (Laba / Rugi Kedaluwarsa)
+      await tester.tap(find.text('Rugi Exp.'));
+      await tester.pumpAndSettle();
+      final stack2 = tester.widget<IndexedStack>(find.byKey(stackKey));
+      expect(stack2.index, 2);
+      expect(find.text('Risiko <= 3 Bulan'), findsOneWidget);
+      expect(
+        find.text('Tabel Laba / Rugi Kedaluwarsa per Obat'),
+        findsOneWidget,
+      );
+    },
+  );
 }

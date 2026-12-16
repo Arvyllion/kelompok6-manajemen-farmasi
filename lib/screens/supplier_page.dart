@@ -9,8 +9,10 @@ import 'package:pharmadex/models/user_model.dart';
 import 'package:pharmadex/screens/supplier_detail_page.dart';
 import 'package:pharmadex/services/batch_service.dart';
 import 'package:pharmadex/services/item_service.dart';
+import 'package:pharmadex/services/report_export_service.dart';
 import 'package:pharmadex/services/supplier_service.dart';
 import 'package:pharmadex/theme/app_colors.dart';
+import 'package:pharmadex/utils/expiry_helper.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 import 'package:pharmadex/widgets/sort_bar.dart';
 
@@ -42,6 +44,7 @@ class _SupplierPageState extends State<SupplierPage> {
 
   String _query = '';
   bool _hideTotalAmount = false;
+  bool _exporting = false;
   _SupplierSortBy _sortBy = _SupplierSortBy.totalPurchase;
   bool _ascending = false;
 
@@ -112,10 +115,42 @@ class _SupplierPageState extends State<SupplierPage> {
     );
   }
 
-  void _onExportPlaceholder(String format) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Fitur ekspor pemasok ($format) akan segera hadir.')),
-    );
+  Future<void> _exportSuppliers(
+    String format,
+    List<SupplierModel> suppliers,
+    Map<String, _SupplierStats> statsMap,
+  ) async {
+    if (_exporting) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _exporting = true);
+    try {
+      final exportRows = suppliers.map((s) {
+        final stats = statsMap[s.id] ?? const _SupplierStats();
+        return SupplierExportRow(
+          name: s.name.isEmpty ? '(Tanpa Nama)' : s.name,
+          type: s.type,
+          location: s.location,
+          batchCount: stats.batchCount,
+          totalPurchaseValue: stats.totalPurchase,
+          avgShelfLifeDays: stats.avgShelfLifeDays,
+          lastOrderDate: stats.lastOrder,
+        );
+      }).toList();
+      final spec = ReportExportService.buildSupplierTableSpec(exportRows);
+      await ReportExportService.exportAndShare(
+        tables: [spec],
+        format: format,
+        fileBaseName: 'laporan_pemasok_pharmadex',
+      );
+    } catch (e) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Gagal mengekspor laporan ($format): $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
   @override
@@ -136,6 +171,8 @@ class _SupplierPageState extends State<SupplierPage> {
         statsMap[b.supplierId] = _SupplierStats(
           totalPurchase: prev.totalPurchase + b.totalPurchasePrice,
           batchCount: prev.batchCount + 1,
+          totalShelfLifeDays:
+              prev.totalShelfLifeDays + ExpiryHelper.shelfLifeDays(b),
           lastOrder: latest,
         );
       }
@@ -185,8 +222,13 @@ class _SupplierPageState extends State<SupplierPage> {
         ),
         const SizedBox(height: 12),
 
-        // ── Export Laporan (PDF / Excel) placeholder card ───────────────
-        ExportReportCard(onExportPressed: _onExportPlaceholder),
+        // ── Export Laporan Pemasok (PDF / Excel) ────────────────────────
+        ExportReportCard(
+          isExporting: _exporting,
+          buttonLabelPrefix: 'Ekspor Pemasok',
+          onExportPressed: (format) =>
+              _exportSuppliers(format, filtered, statsMap),
+        ),
         const SizedBox(height: 12),
 
         // ── 2 Summary KPI Cards (matching 05_supplier.png) ──────────────
@@ -462,10 +504,15 @@ class _SupplierStats {
   const _SupplierStats({
     this.totalPurchase = 0,
     this.batchCount = 0,
+    this.totalShelfLifeDays = 0,
     this.lastOrder,
   });
 
   final int totalPurchase;
   final int batchCount;
+  final int totalShelfLifeDays;
   final DateTime? lastOrder;
+
+  double get avgShelfLifeDays =>
+      batchCount == 0 ? 0 : totalShelfLifeDays / batchCount;
 }

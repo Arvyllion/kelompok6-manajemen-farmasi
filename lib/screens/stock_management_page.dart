@@ -11,6 +11,7 @@ import 'package:pharmadex/services/batch_service.dart';
 import 'package:pharmadex/services/config_service.dart';
 import 'package:pharmadex/services/item_service.dart';
 import 'package:pharmadex/theme/app_colors.dart';
+import 'package:pharmadex/utils/expiry_helper.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 import 'package:pharmadex/widgets/item_form_dialog.dart';
 import 'package:pharmadex/widgets/sort_bar.dart';
@@ -165,7 +166,6 @@ class _StockManagementPageState extends State<StockManagementPage> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final now = DateTime.now();
-    final soon = now.add(const Duration(days: 30));
 
     return StreamBuilder<GlobalConfigModel>(
       stream: _configService.watchConfig(),
@@ -189,9 +189,11 @@ class _StockManagementPageState extends State<StockManagementPage> {
           }
 
           final total = batches.fold<int>(0, (s, b) => s + b.count);
-          final hasExpired = batches.any((b) => b.expiryDate.isBefore(now));
+          final hasExpired = batches.any(
+            (b) => ExpiryHelper.isExpired(b.expiryDate, now: now),
+          );
           final hasNear = batches.any(
-            (b) => !b.expiryDate.isBefore(now) && b.expiryDate.isBefore(soon),
+            (b) => ExpiryHelper.isNearExpiry(b.expiryDate, now: now),
           );
           final isLow = total < 10;
 
@@ -441,13 +443,14 @@ class _StockItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final now = DateTime.now();
-    final soon = now.add(const Duration(days: 30));
     final total = batches.fold<int>(0, (s, b) => s + b.count);
     final unit = item.unit.isEmpty ? 'unit' : item.unit;
 
-    final hasExpired = batches.any((b) => b.expiryDate.isBefore(now));
+    final hasExpired = batches.any(
+      (b) => ExpiryHelper.isExpired(b.expiryDate, now: now),
+    );
     final hasNear = batches.any(
-      (b) => !b.expiryDate.isBefore(now) && b.expiryDate.isBefore(soon),
+      (b) => ExpiryHelper.isNearExpiry(b.expiryDate, now: now),
     );
     final isLow = total < 10;
 

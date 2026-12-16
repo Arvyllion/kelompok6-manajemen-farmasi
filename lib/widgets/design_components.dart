@@ -300,11 +300,20 @@ class SearchInputBar extends StatelessWidget {
   }
 }
 
-/// Kartu Ekspor Laporan (PDF / Excel) – placeholder UI sesuai desain Figma terbaru.
+/// Kartu Ekspor Laporan (PDF / Excel) – mendukung pilihan format dan indikator proses.
 class ExportReportCard extends StatefulWidget {
-  const ExportReportCard({super.key, required this.onExportPressed});
+  const ExportReportCard({
+    super.key,
+    required this.onExportPressed,
+    this.isExporting = false,
+    this.buttonLabelPrefix = 'Ekspor Laporan',
+    this.trailingToggle,
+  });
 
   final ValueChanged<String> onExportPressed;
+  final bool isExporting;
+  final String buttonLabelPrefix;
+  final Widget? trailingToggle;
 
   @override
   State<ExportReportCard> createState() => _ExportReportCardState();
@@ -334,7 +343,9 @@ class _ExportReportCardState extends State<ExportReportCard> {
           SizedBox(
             width: double.infinity,
             child: FilledButton.tonalIcon(
-              onPressed: () => widget.onExportPressed(_selectedFormat),
+              onPressed: widget.isExporting
+                  ? null
+                  : () => widget.onExportPressed(_selectedFormat),
               style: FilledButton.styleFrom(
                 backgroundColor: isDark
                     ? colorScheme.primary.withValues(alpha: 0.25)
@@ -347,9 +358,17 @@ class _ExportReportCardState extends State<ExportReportCard> {
                 ),
                 padding: const EdgeInsets.symmetric(vertical: 12),
               ),
-              icon: const Icon(Icons.download_rounded, size: 18),
+              icon: widget.isExporting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.download_rounded, size: 18),
               label: Text(
-                'Ekspor Laporan ($_selectedFormat)',
+                widget.isExporting
+                    ? 'Menyiapkan $_selectedFormat...'
+                    : '${widget.buttonLabelPrefix} ($_selectedFormat)',
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
@@ -369,6 +388,10 @@ class _ExportReportCardState extends State<ExportReportCard> {
               _formatPill(context, 'PDF'),
               const SizedBox(width: 8),
               _formatPill(context, 'Excel'),
+              if (widget.trailingToggle != null) ...[
+                const Spacer(),
+                widget.trailingToggle!,
+              ],
             ],
           ),
         ],

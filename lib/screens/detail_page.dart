@@ -12,6 +12,7 @@ import 'package:pharmadex/services/item_service.dart';
 import 'package:pharmadex/services/stock_service.dart';
 import 'package:pharmadex/services/supplier_service.dart';
 import 'package:pharmadex/theme/app_colors.dart';
+import 'package:pharmadex/utils/expiry_helper.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 import 'package:pharmadex/widgets/sort_bar.dart';
 
@@ -126,18 +127,16 @@ class _DetailPageState extends State<DetailPage> {
                         (s, b) => s + b.totalPurchasePrice,
                       );
                       final now = DateTime.now();
-                      final soon = now.add(const Duration(days: 30));
 
                       final nearestBatch = rawBatches.isNotEmpty
                           ? rawBatches.first
                           : null;
                       final hasExpired = rawBatches.any(
-                        (b) => b.expiryDate.isBefore(now),
+                        (b) => ExpiryHelper.isExpired(b.expiryDate, now: now),
                       );
                       final hasNear = rawBatches.any(
                         (b) =>
-                            !b.expiryDate.isBefore(now) &&
-                            b.expiryDate.isBefore(soon),
+                            ExpiryHelper.isNearExpiry(b.expiryDate, now: now),
                       );
                       final isLow = total < 10;
 
@@ -1288,10 +1287,8 @@ class _BatchCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final isExpired = batch.expiryDate.isBefore(now);
-    final isNear =
-        !isExpired &&
-        batch.expiryDate.isBefore(now.add(const Duration(days: 30)));
+    final isExpired = ExpiryHelper.isExpired(batch.expiryDate, now: now);
+    final isNear = ExpiryHelper.isNearExpiry(batch.expiryDate, now: now);
     final colorScheme = Theme.of(context).colorScheme;
 
     final Color accent;
