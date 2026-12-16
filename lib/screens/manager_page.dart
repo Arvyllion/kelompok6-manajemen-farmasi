@@ -1588,33 +1588,39 @@ class _BatchCorrectionSheetState extends State<BatchCorrectionSheet> {
                   stream: _suppliersStream,
                   builder: (context, supSnap) {
                     final suppliers = supSnap.data ?? [];
-                    final validSupId = suppliers.any((s) => s.id == _supplierId)
+                    final validSupId =
+                        suppliers.any((s) => s.id == _supplierId)
                         ? _supplierId
-                        : '';
+                        : null;
                     return DropdownButtonFormField<String>(
                       key: ValueKey('sup_${_selectedBatchId}_$validSupId'),
                       initialValue: validSupId,
                       isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Pemasok'),
-                      items: [
-                        const DropdownMenuItem(
-                          value: '',
-                          child: Text(
-                            'Tanpa Pemasok',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        ...suppliers.map(
-                          (s) => DropdownMenuItem(
-                            value: s.id,
-                            child: Text(
-                              s.name.isEmpty ? s.id : s.name,
-                              overflow: TextOverflow.ellipsis,
+                      hint: Text(
+                        suppliers.isEmpty
+                            ? 'Belum ada pemasok terdaftar'
+                            : 'Pilih pemasok',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      decoration: const InputDecoration(labelText: 'Pemasok *'),
+                      validator: (v) => FormValidators.requiredSupplier(
+                        v,
+                        hasSuppliers: suppliers.isNotEmpty,
+                      ),
+                      items: suppliers
+                          .map(
+                            (s) => DropdownMenuItem(
+                              value: s.id,
+                              child: Text(
+                                s.name.isEmpty ? s.id : s.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                        ),
-                      ],
-                      onChanged: (v) => setState(() => _supplierId = v ?? ''),
+                          )
+                          .toList(),
+                      onChanged: suppliers.isEmpty
+                          ? null
+                          : (v) => setState(() => _supplierId = v ?? ''),
                     );
                   },
                 ),

@@ -1631,28 +1631,38 @@ class _AddBatchSheetState extends State<_AddBatchSheet> {
                 ),
               ),
               const SizedBox(height: 12),
-              if (widget.suppliers.isNotEmpty) ...[
-                DropdownButtonFormField<String>(
-                  initialValue: _supplierId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Pemasok (opsional)',
-                  ),
-                  items: widget.suppliers
-                      .map(
-                        (s) => DropdownMenuItem(
-                          value: s.id,
-                          child: Text(
-                            s.name.isEmpty ? s.id : s.name,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (v) => setState(() => _supplierId = v),
+              DropdownButtonFormField<String>(
+                initialValue: widget.suppliers.any((s) => s.id == _supplierId)
+                    ? _supplierId
+                    : null,
+                isExpanded: true,
+                hint: Text(
+                  widget.suppliers.isEmpty
+                      ? 'Belum ada pemasok terdaftar'
+                      : 'Pilih pemasok',
+                  overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 12),
-              ],
+                decoration: const InputDecoration(labelText: 'Pemasok *'),
+                validator: (v) => FormValidators.requiredSupplier(
+                  v,
+                  hasSuppliers: widget.suppliers.isNotEmpty,
+                ),
+                items: widget.suppliers
+                    .map(
+                      (s) => DropdownMenuItem(
+                        value: s.id,
+                        child: Text(
+                          s.name.isEmpty ? s.id : s.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: widget.suppliers.isEmpty
+                    ? null
+                    : (v) => setState(() => _supplierId = v),
+              ),
+              const SizedBox(height: 12),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

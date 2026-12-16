@@ -307,45 +307,82 @@ void main() {
     expect(find.byType(FilledButton), findsNothing);
   });
 
-  testWidgets('MainNavigation menampilkan top navbar dan 4 tab bottom navbar', (
-    WidgetTester tester,
-  ) async {
-    const user = UserModel(
-      uid: 'u1',
-      name: 'Budi',
-      role: 'employee',
-      hasAdmin: false,
-    );
+  testWidgets(
+    'MainNavigation menyembunyikan tab Laporan & Manajer dari karyawan dan menampilkannya untuk manajer',
+    (WidgetTester tester) async {
+      const employee = UserModel(
+        uid: 'u1',
+        name: 'Budi',
+        role: 'employee',
+        hasAdmin: false,
+      );
 
-    await tester.pumpWidget(
-      const MyApp(
-        home: MainNavigation(
-          currentUser: user,
-          requestNotificationPermission: false,
-          pagesOverride: [
-            Center(child: Text('Konten Beranda')),
-            Center(child: Text('Konten Stok')),
-            Center(child: Text('Konten Pemasok')),
-            Center(child: Text('Konten Laporan')),
-          ],
+      await tester.pumpWidget(
+        const MyApp(
+          home: MainNavigation(
+            currentUser: employee,
+            requestNotificationPermission: false,
+            pagesOverride: [
+              Center(child: Text('Konten Beranda')),
+              Center(child: Text('Konten Stok')),
+              Center(child: Text('Konten Pemasok')),
+            ],
+          ),
         ),
-      ),
-    );
+      );
 
-    expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.home), findsOneWidget);
-    expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.local_shipping_outlined), findsOneWidget);
-    expect(find.byIcon(Icons.description_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.home), findsOneWidget);
+      expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.local_shipping_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.description_outlined), findsNothing);
+      expect(find.byIcon(Icons.admin_panel_settings_outlined), findsNothing);
 
-    await tester.tap(find.text('Pemasok'));
-    await tester.pumpAndSettle();
-    expect(find.text('Konten Pemasok'), findsOneWidget);
+      await tester.tap(find.text('Pemasok'));
+      await tester.pumpAndSettle();
+      expect(find.text('Konten Pemasok'), findsOneWidget);
 
-    await tester.tap(find.byType(CircleAvatar));
-    await tester.pumpAndSettle();
-    expect(find.text('Keluar'), findsOneWidget);
-  });
+      await tester.tap(find.byType(CircleAvatar));
+      await tester.pumpAndSettle();
+      expect(find.text('Keluar'), findsOneWidget);
+
+      // Manajer melihat seluruh 5 tab termasuk Laporan & Manajer
+      const manager = UserModel(
+        uid: 'm1',
+        name: 'Sari',
+        role: 'manager',
+        hasAdmin: true,
+      );
+      await tester.pumpWidget(
+        const MyApp(
+          home: MainNavigation(
+            currentUser: manager,
+            requestNotificationPermission: false,
+            pagesOverride: [
+              Center(child: Text('Konten Beranda')),
+              Center(child: Text('Konten Stok')),
+              Center(child: Text('Konten Pemasok')),
+              Center(child: Text('Konten Laporan')),
+              Center(child: Text('Konten Manajer')),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.description_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.admin_panel_settings_outlined), findsOneWidget);
+
+      // ReportPage memblokir akses jika dibuka oleh karyawan
+      await tester.pumpWidget(
+        const MyApp(
+          home: Scaffold(body: ReportPage(currentUser: employee)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Akses Terbatas'), findsOneWidget);
+    },
+  );
 
   test('UserModel mengenali peran tamu, karyawan, manajer, dan skala UI', () {
     const guest = UserModel(
@@ -1283,7 +1320,15 @@ void main() {
         hasAdmin: false,
       );
       final fakeItems = _FakeItemService([]);
-      final fakeSuppliers = _FakeSupplierService([]);
+      final fakeSuppliers = _FakeSupplierService([
+        const SupplierModel(
+          id: 's1',
+          name: 'PT Kimia Farma',
+          desc: '',
+          type: 'PBF',
+          location: 'Jakarta',
+        ),
+      ]);
       final fakeStock = _FakeStockService();
       final fakeBpom = _FakeBpomService({
         'DTL0816702137A1': BpomProductInfo(
@@ -1394,6 +1439,15 @@ void main() {
       ),
       'Tanggal masuk tidak boleh melebihi hari ini',
     );
+    expect(
+      FormValidators.requiredSupplier(null, hasSuppliers: true),
+      'Pemasok wajib dipilih',
+    );
+    expect(
+      FormValidators.requiredSupplier(null, hasSuppliers: false),
+      'Belum ada pemasok terdaftar',
+    );
+    expect(FormValidators.requiredSupplier('s1', hasSuppliers: true), isNull);
   });
 
   testWidgets(
@@ -1409,7 +1463,15 @@ void main() {
         hasAdmin: false,
       );
       final fakeItems = _FakeItemService([]);
-      final fakeSuppliers = _FakeSupplierService([]);
+      final fakeSuppliers = _FakeSupplierService([
+        const SupplierModel(
+          id: 's1',
+          name: 'PT Kimia Farma',
+          desc: '',
+          type: 'PBF',
+          location: 'Jakarta',
+        ),
+      ]);
       final fakeStock = _FakeStockService();
 
       addTearDown(() {
@@ -1444,6 +1506,7 @@ void main() {
       expect(find.text('Tanggal kedaluwarsa wajib dipilih'), findsOneWidget);
       expect(find.text('Jumlah wajib diisi'), findsOneWidget);
       expect(find.text('Harga total tidak boleh negatif'), findsOneWidget);
+      expect(find.text('Pemasok wajib dipilih'), findsOneWidget);
 
       // Perbaiki nama obat -> error nama obat hilang realtime
       await tester.enterText(

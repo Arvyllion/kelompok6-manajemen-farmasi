@@ -18,11 +18,13 @@ class SupplierDetailPage extends StatefulWidget {
     required this.supplier,
     this.itemService,
     this.batchService,
+    this.showFinancials = true,
   });
 
   final SupplierModel supplier;
   final ItemService? itemService;
   final BatchService? batchService;
+  final bool showFinancials;
 
   @override
   State<SupplierDetailPage> createState() => _SupplierDetailPageState();
@@ -145,40 +147,42 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
                   const SizedBox(height: 16),
                   Row(
                     children: [
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.softBlueBg(context),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                'Total Pembelian',
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                formatRupiah(totalSpent),
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 14,
-                                  color: colorScheme.primary,
+                      if (widget.showFinancials) ...[
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.softBlueBg(context),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  'Total Pembelian',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
                                 ),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
+                                const SizedBox(height: 2),
+                                Text(
+                                  formatRupiah(totalSpent),
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                    color: colorScheme.primary,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
+                        const SizedBox(width: 10),
+                      ],
                       Expanded(
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -311,14 +315,18 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
                       iconSize: 20,
                     ),
                     title: Text(
-                      formatRupiah(p.batch.totalPurchasePrice),
+                      widget.showFinancials
+                          ? formatRupiah(p.batch.totalPurchasePrice)
+                          : '$itemName$batchName',
                       style: const TextStyle(
                         fontWeight: FontWeight.w800,
                         fontSize: 15,
                       ),
                     ),
                     subtitle: Text(
-                      '${DateFormat('dd MMM yyyy').format(p.batch.dateArrived)} • $itemName$batchName',
+                      widget.showFinancials
+                          ? '${DateFormat('dd MMM yyyy').format(p.batch.dateArrived)} • $itemName$batchName'
+                          : 'Diterima ${DateFormat('dd MMM yyyy').format(p.batch.dateArrived)}',
                       style: const TextStyle(fontSize: 12),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,

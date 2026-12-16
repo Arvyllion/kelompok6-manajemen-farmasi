@@ -1071,32 +1071,44 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                               },
                             ),
                           ),
-                          if (_suppliers.isNotEmpty) ...[
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: DropdownButtonFormField<String>(
-                                initialValue: _supplierId,
-                                isExpanded: true,
-                                decoration: const InputDecoration(
-                                  labelText: 'Pemasok',
-                                  isDense: true,
-                                ),
-                                items: _suppliers
-                                    .map(
-                                      (s) => DropdownMenuItem(
-                                        value: s.id,
-                                        child: Text(
-                                          s.name.isEmpty ? s.id : s.name,
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ),
-                                    )
-                                    .toList(),
-                                onChanged: (v) =>
-                                    setState(() => _supplierId = v),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue:
+                                  _suppliers.any((s) => s.id == _supplierId)
+                                  ? _supplierId
+                                  : null,
+                              isExpanded: true,
+                              hint: Text(
+                                _suppliers.isEmpty
+                                    ? 'Belum ada pemasok'
+                                    : 'Pilih pemasok',
+                                overflow: TextOverflow.ellipsis,
                               ),
+                              decoration: const InputDecoration(
+                                labelText: 'Pemasok *',
+                                isDense: true,
+                              ),
+                              validator: (v) => FormValidators.requiredSupplier(
+                                v,
+                                hasSuppliers: _suppliers.isNotEmpty,
+                              ),
+                              items: _suppliers
+                                  .map(
+                                    (s) => DropdownMenuItem(
+                                      value: s.id,
+                                      child: Text(
+                                        s.name.isEmpty ? s.id : s.name,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: _suppliers.isEmpty
+                                  ? null
+                                  : (v) => setState(() => _supplierId = v),
                             ),
-                          ],
+                          ),
                         ],
                       ),
 

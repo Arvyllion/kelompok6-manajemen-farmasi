@@ -45,8 +45,10 @@ class _SupplierPageState extends State<SupplierPage> {
   String _query = '';
   bool _hideTotalAmount = false;
   bool _exporting = false;
-  _SupplierSortBy _sortBy = _SupplierSortBy.totalPurchase;
-  bool _ascending = false;
+  late _SupplierSortBy _sortBy = widget.currentUser.isManager
+      ? _SupplierSortBy.totalPurchase
+      : _SupplierSortBy.name;
+  late bool _ascending = !widget.currentUser.isManager;
 
   @override
   void initState() {
@@ -110,6 +112,7 @@ class _SupplierPageState extends State<SupplierPage> {
           supplier: s,
           itemService: _itemService,
           batchService: _batchService,
+          showFinancials: widget.currentUser.isManager,
         ),
       ),
     );
@@ -222,129 +225,170 @@ class _SupplierPageState extends State<SupplierPage> {
         ),
         const SizedBox(height: 12),
 
-        // ── Export Laporan Pemasok (PDF / Excel) ────────────────────────
-        ExportReportCard(
-          isExporting: _exporting,
-          buttonLabelPrefix: 'Ekspor Pemasok',
-          onExportPressed: (format) =>
-              _exportSuppliers(format, filtered, statsMap),
-        ),
-        const SizedBox(height: 12),
+        // ── Export Laporan Pemasok (Khusus Manajer) ─────────────────────
+        if (widget.currentUser.isManager) ...[
+          ExportReportCard(
+            isExporting: _exporting,
+            buttonLabelPrefix: 'Ekspor Pemasok',
+            onExportPressed: (format) =>
+                _exportSuppliers(format, filtered, statsMap),
+          ),
+          const SizedBox(height: 12),
+        ],
 
-        // ── 2 Summary KPI Cards (matching 05_supplier.png) ──────────────
-        Row(
-          children: [
-            Expanded(
-              flex: 3,
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'TOTAL PEMBELIAN',
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w600,
+        // ── Summary KPI Cards ───────────────────────────────────────────
+        if (widget.currentUser.isManager)
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'TOTAL PEMBELIAN',
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => setState(
+                                () => _hideTotalAmount = !_hideTotalAmount,
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.all(5),
+                                decoration: BoxDecoration(
+                                  color: AppColors.softBlueBg(context),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
-                          ),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () => setState(
-                              () => _hideTotalAmount = !_hideTotalAmount,
-                            ),
-                            child: Container(
-                              padding: const EdgeInsets.all(5),
-                              decoration: BoxDecoration(
-                                color: AppColors.softBlueBg(context),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Icon(
-                                _hideTotalAmount
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                                size: 15,
-                                color: colorScheme.primary,
+                                child: Icon(
+                                  _hideTotalAmount
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  size: 15,
+                                  color: colorScheme.primary,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _hideTotalAmount
-                            ? 'Rp ••••••••'
-                            : formatRupiah(grandPurchase),
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _hideTotalAmount
+                              ? 'Rp ••••••••'
+                              : formatRupiah(grandPurchase),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              flex: 2,
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'TOTAL',
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                          ),
-                          const Icon(
-                            Icons.local_shipping_outlined,
-                            size: 16,
-                            color: AppColors.safe,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '${_suppliers.length} Pemasok',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'TOTAL',
+                              style: Theme.of(context).textTheme.labelSmall
+                                  ?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                            const Icon(
+                              Icons.local_shipping_outlined,
+                              size: 16,
+                              color: AppColors.safe,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '${_suppliers.length} Pemasok',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
+            ],
+          )
+        else
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  TintedIconBox(
+                    icon: Icons.local_shipping_outlined,
+                    color: AppColors.safe,
+                    backgroundColor: AppColors.safeBg(context),
+                  ),
+                  const SizedBox(width: 12),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'PEMASOK TERDAFTAR',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${_suppliers.length} Pemasok Aktif',
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
+          ),
 
         // ── 2-Selector Categorized Sort Bar ─────────────────────────────
         CategorizedSortBar<_SupplierSortBy>(
           padding: const EdgeInsets.only(top: 12, bottom: 10),
-          options: const [
-            SortOption(
-              value: _SupplierSortBy.totalPurchase,
-              label: 'Total Pembelian',
+          options: [
+            if (widget.currentUser.isManager)
+              const SortOption(
+                value: _SupplierSortBy.totalPurchase,
+                label: 'Total Pembelian',
+              ),
+            const SortOption(
+              value: _SupplierSortBy.name,
+              label: 'Nama Pemasok',
             ),
-            SortOption(value: _SupplierSortBy.name, label: 'Nama Pemasok'),
-            SortOption(
+            const SortOption(
               value: _SupplierSortBy.lastOrder,
               label: 'Terakhir Pesan',
             ),
-            SortOption(value: _SupplierSortBy.location, label: 'Lokasi'),
+            const SortOption(value: _SupplierSortBy.location, label: 'Lokasi'),
           ],
           selectedCategory: _sortBy,
           ascending: _ascending,
@@ -468,7 +512,9 @@ class _SupplierPageState extends State<SupplierPage> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                'TOTAL PEMBELIAN',
+                                widget.currentUser.isManager
+                                    ? 'TOTAL PEMBELIAN'
+                                    : 'BATCH DIPASOK',
                                 style: Theme.of(context).textTheme.labelSmall
                                     ?.copyWith(
                                       color: colorScheme.onSurfaceVariant,
@@ -477,9 +523,11 @@ class _SupplierPageState extends State<SupplierPage> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                _hideTotalAmount
-                                    ? 'Rp ••••••••'
-                                    : formatRupiah(stats.totalPurchase),
+                                widget.currentUser.isManager
+                                    ? (_hideTotalAmount
+                                          ? 'Rp ••••••••'
+                                          : formatRupiah(stats.totalPurchase))
+                                    : '${stats.batchCount} Batch',
                                 style: const TextStyle(
                                   fontWeight: FontWeight.w700,
                                   fontSize: 14,

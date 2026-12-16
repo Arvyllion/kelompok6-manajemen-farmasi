@@ -33,6 +33,9 @@ class StockService {
     if (batch.count < 0) {
       throw ArgumentError('Jumlah batch tidak boleh negatif.');
     }
+    if (batch.supplierId.trim().isEmpty) {
+      throw ArgumentError('Pemasok wajib dipilih.');
+    }
 
     final batchRef = batch.id.isEmpty
         ? _batchCollection(itemId).doc()
@@ -219,6 +222,9 @@ class StockService {
     }
     if (totalPurchasePrice != null && totalPurchasePrice < 0) {
       throw ArgumentError('Harga pembelian tidak boleh negatif.');
+    }
+    if (supplierId != null && supplierId.trim().isEmpty) {
+      throw ArgumentError('Pemasok wajib dipilih.');
     }
 
     final batchRef = _batchRef(itemId, batchId);

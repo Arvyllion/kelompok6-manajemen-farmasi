@@ -34,14 +34,6 @@ class _MainNavigationState extends State<MainNavigation> {
   int _selectedIndex = 0;
   late final AuthService _authService = widget.authService ?? AuthService();
 
-  static const _titles = <String>[
-    'Beranda',
-    'Daftar Obat',
-    'Pemasok',
-    'Laporan',
-    'Panel Manajer',
-  ];
-
   @override
   void initState() {
     super.initState();
@@ -147,6 +139,43 @@ class _MainNavigationState extends State<MainNavigation> {
   @override
   Widget build(BuildContext context) {
     final isManager = widget.currentUser.isManager;
+    final destinations = <NavigationDestination>[
+      const NavigationDestination(
+        icon: Icon(Icons.home_outlined),
+        selectedIcon: Icon(Icons.home),
+        label: 'Beranda',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.inventory_2_outlined),
+        selectedIcon: Icon(Icons.inventory_2),
+        label: 'Stok',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.local_shipping_outlined),
+        selectedIcon: Icon(Icons.local_shipping),
+        label: 'Pemasok',
+      ),
+      if (isManager) ...[
+        const NavigationDestination(
+          icon: Icon(Icons.description_outlined),
+          selectedIcon: Icon(Icons.description),
+          label: 'Laporan',
+        ),
+        const NavigationDestination(
+          icon: Icon(Icons.admin_panel_settings_outlined),
+          selectedIcon: Icon(Icons.admin_panel_settings),
+          label: 'Manajer',
+        ),
+      ],
+    ];
+
+    final titles = <String>[
+      'Beranda',
+      'Daftar Obat',
+      'Pemasok',
+      if (isManager) ...['Laporan', 'Panel Manajer'],
+    ];
+
     final pages =
         widget.pagesOverride ??
         <Widget>[
@@ -160,16 +189,22 @@ class _MainNavigationState extends State<MainNavigation> {
             onOpenScanner: _openScanner,
           ),
           SupplierPage(currentUser: widget.currentUser),
-          ReportPage(currentUser: widget.currentUser),
-          if (isManager) ManagerPage(currentUser: widget.currentUser),
+          if (isManager) ...[
+            ReportPage(currentUser: widget.currentUser),
+            ManagerPage(currentUser: widget.currentUser),
+          ],
         ];
 
     final safeIndex = _selectedIndex.clamp(0, pages.length - 1);
+    final navDestinations = destinations.take(pages.length).toList();
+    final safeTitle = safeIndex < titles.length
+        ? titles[safeIndex]
+        : 'Pharmadex';
 
     return Scaffold(
       appBar: AppBar(
         leading: _buildProfileAvatar(context),
-        title: Text(_titles[safeIndex]),
+        title: Text(safeTitle),
         actions: [
           IconButton(
             icon: const Icon(Icons.qr_code_scanner_rounded),
@@ -189,34 +224,7 @@ class _MainNavigationState extends State<MainNavigation> {
         onDestinationSelected: (index) {
           setState(() => _selectedIndex = index);
         },
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Beranda',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(Icons.inventory_2),
-            label: 'Stok',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.local_shipping_outlined),
-            selectedIcon: Icon(Icons.local_shipping),
-            label: 'Pemasok',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.description_outlined),
-            selectedIcon: Icon(Icons.description),
-            label: 'Laporan',
-          ),
-          if (isManager)
-            const NavigationDestination(
-              icon: Icon(Icons.admin_panel_settings_outlined),
-              selectedIcon: Icon(Icons.admin_panel_settings),
-              label: 'Manajer',
-            ),
-        ],
+        destinations: navDestinations,
       ),
     );
   }

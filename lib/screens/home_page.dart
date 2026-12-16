@@ -16,11 +16,8 @@ import 'package:pharmadex/services/item_service.dart';
 import 'package:pharmadex/theme/app_colors.dart';
 import 'package:pharmadex/utils/expiry_helper.dart';
 import 'package:pharmadex/widgets/design_components.dart';
-import 'package:pharmadex/widgets/sort_bar.dart';
 
-enum _HomeSortBy { expiry, name, stock }
-
-/// Beranda – terinspirasi langsung dari frame "Pharmadex Dashboard" di Best Design.
+/// Beranda – ringkasan stok, peringatan kedaluwarsa, dan aktivitas hari ini.
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
@@ -53,10 +50,6 @@ class _HomePageState extends State<HomePage> {
   bool _loadingItems = true;
   Object? _itemsError;
 
-  String _query = '';
-  _HomeSortBy _sortBy = _HomeSortBy.expiry;
-  bool _ascending = true;
-
   @override
   void initState() {
     super.initState();
@@ -71,11 +64,13 @@ class _HomePageState extends State<HomePage> {
       },
     );
 
-    final currentSetId = HistoryModel.monthlySetId(DateTime.now());
-    _todayFlowSub = _historyService.watchFlows(currentSetId).listen((flows) {
-      if (!mounted) return;
-      setState(() => _monthFlows = flows);
-    });
+    if (widget.currentUser.isManager) {
+      final currentSetId = HistoryModel.monthlySetId(DateTime.now());
+      _todayFlowSub = _historyService.watchFlows(currentSetId).listen((flows) {
+        if (!mounted) return;
+        setState(() => _monthFlows = flows);
+      });
+    }
   }
 
   void _onItemsChanged(List<ItemModel> items) {
@@ -197,50 +192,21 @@ class _HomePageState extends State<HomePage> {
         // Urutkan Perlu Tindakan: Expired -> Near Expiry -> Low Stock
         actionItems.sort((a, b) => a.severity.index.compareTo(b.severity.index));
 
-        // Stok masuk hari ini
+        // Stok masuk hari ini (khusus Manajer karena membaca koleksi history)
         final itemNames = {for (final i in _items) i.id: i};
-        final todayIncoming = _monthFlows
-            .where(
-              (h) =>
-                  h.flow.flowType == FlowType.incoming &&
-                  !h.flow.dateInitiated.isBefore(todayStart),
-            )
-            .toList()
-          ..sort(
-            (a, b) => b.flow.dateInitiated.compareTo(a.flow.dateInitiated),
-          );
-
-        // Filter & sort daftar obat
-        final kw = _query.toLowerCase();
-        final filtered = _items.where((item) {
-          if (kw.isEmpty) return true;
-          return item.name.toLowerCase().contains(kw) ||
-              item.package.toLowerCase().contains(kw) ||
-              item.barcode.toLowerCase().contains(kw);
-        }).toList();
-
-        filtered.sort((a, b) {
-          final batchesA = _batchesByItem[a.id] ?? const [];
-          final batchesB = _batchesByItem[b.id] ?? const [];
-          int cmp;
-          switch (_sortBy) {
-            case _HomeSortBy.name:
-              cmp = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-            case _HomeSortBy.stock:
-              final ta = batchesA.fold<int>(0, (s, x) => s + x.count);
-              final tb = batchesB.fold<int>(0, (s, x) => s + x.count);
-              cmp = ta.compareTo(tb);
-            case _HomeSortBy.expiry:
-              final ea = batchesA.isNotEmpty
-                  ? batchesA.first.expiryDate
-                  : DateTime(2999);
-              final eb = batchesB.isNotEmpty
-                  ? batchesB.first.expiryDate
-                  : DateTime(2999);
-              cmp = ea.compareTo(eb);
-          }
-          return _ascending ? cmp : -cmp;
-        });
+        final todayIncoming = widget.currentUser.isManager
+            ? (_monthFlows
+                  .where(
+                    (h) =>
+                        h.flow.flowType == FlowType.incoming &&
+                        !h.flow.dateInitiated.isBefore(todayStart),
+                  )
+                  .toList()
+                ..sort(
+                  (a, b) =>
+                      b.flow.dateInitiated.compareTo(a.flow.dateInitiated),
+                ))
+            : const <HistoryModel>[];
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -300,13 +266,6 @@ class _HomePageState extends State<HomePage> {
               ),
               const SizedBox(height: 12),
             ],
-
-            // ── Search bar ─────────────────────────────────────────────
-            SearchInputBar(
-              hintText: 'Cari obat, kemasan, atau barcode...',
-              onChanged: (v) => setState(() => _query = v.trim()),
-            ),
-            const SizedBox(height: 14),
 
             // ── Blue Gradient Hero Card ────────────────────────────────
             HeroBlueCard(
@@ -464,8 +423,19 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
 
-            // ── Perlu Tindakan Section ─────────────────────────────────
-            if (actionItems.isNotEmpty) ...[
+            // ── Perlu Tindakan / Ringkasan Kondisi ─────────────────────
+            if (_loadingItems) ...[
+              const SizedBox(height: 24),
+              const Center(child: CircularProgressIndicator()),
+            ] else if (_itemsError != null) ...[
+              const SizedBox(height: 20),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Center(child: Text('Gagal memuat: $_itemsError')),
+                ),
+              ),
+            ] else if (actionItems.isNotEmpty) ...[
               const SizedBox(height: 20),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -492,7 +462,7 @@ class _HomePageState extends State<HomePage> {
                   children: [
                     for (
                       int i = 0;
-                      i < actionItems.length && i < 4;
+                      i < actionItems.length && i < 6;
                       i++
                     ) ...[
                       if (i > 0) const Divider(height: 1),
@@ -506,9 +476,54 @@ class _HomePageState extends State<HomePage> {
                   ],
                 ),
               ),
+            ] else ...[
+              const SizedBox(height: 20),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      TintedIconBox(
+                        icon: Icons.verified_rounded,
+                        color: AppColors.safe,
+                        backgroundColor: AppColors.safeBg(context),
+                        size: 46,
+                        iconSize: 24,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        _items.isEmpty
+                            ? 'Belum ada data obat terdaftar'
+                            : 'Semua stok dalam kondisi aman',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _items.isEmpty
+                            ? 'Tambahkan obat melalui tab Stok atau tombol Scan Barcode.'
+                            : 'Tidak ada batch kedaluwarsa, hampir expired (<=3 bln), atau stok kritis.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      if (widget.onNavigateToStock != null) ...[
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: widget.onNavigateToStock,
+                          icon: const Icon(Icons.inventory_2_outlined, size: 16),
+                          label: const Text('Buka Daftar Obat'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ],
 
-            // ── Stok Masuk Hari Ini Section ────────────────────────────
+            // ── Stok Masuk Hari Ini Section (Manajer) ──────────────────
             if (todayIncoming.isNotEmpty) ...[
               const SizedBox(height: 20),
               Row(
@@ -548,66 +563,6 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ],
-
-            // ── Daftar Obat Ringkas dengan Categorized Sort ────────────
-            const SizedBox(height: 20),
-            Text(
-              'Daftar Obat',
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            CategorizedSortBar<_HomeSortBy>(
-              padding: EdgeInsets.zero,
-              options: const [
-                SortOption(value: _HomeSortBy.expiry, label: 'Expiry Terdekat'),
-                SortOption(value: _HomeSortBy.name, label: 'Nama Obat'),
-                SortOption(value: _HomeSortBy.stock, label: 'Total Stok'),
-              ],
-              selectedCategory: _sortBy,
-              ascending: _ascending,
-              onCategoryChanged: (v) => setState(() => _sortBy = v),
-              onDirectionChanged: (asc) => setState(() => _ascending = asc),
-            ),
-            const SizedBox(height: 10),
-
-            if (_loadingItems)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_itemsError != null)
-              Center(child: Text('Gagal memuat: $_itemsError'))
-            else if (filtered.isEmpty)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: Text('Belum ada data obat di apotek.')),
-                ),
-              )
-            else
-              ...filtered.map((item) {
-                final batches = _batchesByItem[item.id] ?? const [];
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: _DashboardItemCard(
-                    item: item,
-                    batches: batches,
-                    hideCounts: hideCounts,
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => DetailPage(
-                          item: item,
-                          currentUser: widget.currentUser,
-                          isBlindCountActive: isBlindCount,
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              }),
           ],
         );
       },
@@ -787,170 +742,6 @@ class _MiniStatCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _DashboardItemCard extends StatelessWidget {
-  const _DashboardItemCard({
-    required this.item,
-    required this.batches,
-    required this.hideCounts,
-    required this.onTap,
-  });
-
-  final ItemModel item;
-  final List<BatchModel> batches;
-  final bool hideCounts;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final now = DateTime.now();
-    final total = batches.fold<int>(0, (s, b) => s + b.count);
-    final unit = item.unit.isEmpty ? 'unit' : item.unit;
-    final nearest = batches.isNotEmpty ? batches.first : null;
-
-    final isExpired =
-        nearest != null && ExpiryHelper.isExpired(nearest.expiryDate, now: now);
-    final isNear =
-        nearest != null &&
-        ExpiryHelper.isNearExpiry(nearest.expiryDate, now: now);
-    final isLow = total < 10;
-
-    final Color accent;
-    final Color iconBg;
-    final String statusLabel;
-    final Color statusFg;
-    if (isExpired) {
-      accent = AppColors.danger;
-      iconBg = AppColors.dangerBg(context);
-      statusLabel = 'Expired';
-      statusFg = AppColors.dangerFg(context);
-    } else if (isNear) {
-      accent = AppColors.warning;
-      iconBg = AppColors.warningBg(context);
-      statusLabel = 'Hampir Expired';
-      statusFg = AppColors.warningFg(context);
-    } else if (isLow) {
-      accent = AppColors.danger;
-      iconBg = AppColors.dangerBg(context);
-      statusLabel = 'Stok Kritis';
-      statusFg = AppColors.dangerFg(context);
-    } else {
-      accent = AppColors.safe;
-      iconBg = AppColors.safeBg(context);
-      statusLabel = 'Aman';
-      statusFg = AppColors.safeFg(context);
-    }
-
-    return AccentCard(
-      accentColor: accent,
-      onTap: onTap,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TintedIconBox(
-            icon: Icons.medication_rounded,
-            color: accent,
-            backgroundColor: iconBg,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        item.name.isEmpty ? '(Tanpa Nama)' : item.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    StatusBadge(
-                      label: statusLabel,
-                      foregroundColor: statusFg,
-                      backgroundColor: iconBg,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  item.package.isEmpty ? unit : item.package,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${batches.length} batch aktif',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontSize: 11,
-                                ),
-                          ),
-                          if (nearest != null)
-                            Text(
-                              'Exp ${DateFormat('dd MMM yyyy').format(nearest.expiryDate)}',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    fontSize: 11,
-                                    color: isExpired
-                                        ? AppColors.danger
-                                        : isNear
-                                        ? AppColors.warning
-                                        : colorScheme.onSurfaceVariant,
-                                    fontWeight: (isExpired || isNear)
-                                        ? FontWeight.w600
-                                        : null,
-                                  ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          hideCounts ? '•••' : formatNumber(total),
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: isLow
-                                ? AppColors.danger
-                                : colorScheme.onSurface,
-                          ),
-                        ),
-                        Text(
-                          unit,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

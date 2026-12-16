@@ -101,6 +101,10 @@ class _ReportPageState extends State<ReportPage> {
   @override
   void initState() {
     super.initState();
+    if (!widget.currentUser.isManager) {
+      _loadingFlows = false;
+      return;
+    }
     _resubscribeHistory();
     _itemSub = _itemService.watchItems().listen(_onItemsChanged);
     _supSub = _supplierService.watchSuppliers().listen((list) {
@@ -280,6 +284,37 @@ class _ReportPageState extends State<ReportPage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    if (!widget.currentUser.isManager) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.lock_outline_rounded,
+                size: 48,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Akses Terbatas',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Halaman Laporan hanya tersedia untuk Manajer.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: colorScheme.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final flows = _filteredFlows();
     final aggregated = ReportExportService.aggregate(
       from: _from,

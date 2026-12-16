@@ -234,25 +234,10 @@ class _StockManagementPageState extends State<StockManagementPage> {
 
         return Scaffold(
           backgroundColor: Colors.transparent,
-          floatingActionButton: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (widget.onOpenScanner != null) ...[
-                FloatingActionButton.small(
-                  heroTag: 'stock_scan_fab',
-                  tooltip: 'Scan Barcode',
-                  onPressed: widget.onOpenScanner,
-                  child: const Icon(Icons.qr_code_scanner_rounded),
-                ),
-                const SizedBox(height: 10),
-              ],
-              SoftBlueFab(
-                heroTag: 'stock_add_item_fab',
-                label: 'Tambah Obat',
-                onPressed: _addNewItem,
-              ),
-            ],
+          floatingActionButton: SoftBlueFab(
+            heroTag: 'stock_add_item_fab',
+            label: 'Tambah Obat',
+            onPressed: _addNewItem,
           ),
           body: Column(
             children: [
