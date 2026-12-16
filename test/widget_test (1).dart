@@ -21,7 +21,9 @@ import 'package:pharmadex/screens/splash_screen.dart';
 import 'package:pharmadex/screens/stock_management_page.dart';
 import 'package:pharmadex/screens/supplier_detail_page.dart';
 import 'package:pharmadex/utils/expiry_helper.dart';
+import 'package:pharmadex/utils/form_validators.dart';
 import 'package:pharmadex/widgets/design_components.dart';
+import 'package:pharmadex/widgets/item_form_dialog.dart';
 import 'package:pharmadex/services/batch_service.dart';
 import 'package:pharmadex/services/bpom_service.dart';
 import 'package:pharmadex/services/config_service.dart';
@@ -1326,6 +1328,157 @@ void main() {
       expect(find.text('BPOM RI • DTL0816702137A1 (Berlaku)'), findsOneWidget);
       expect(find.text('Sirup'), findsOneWidget);
       expect(find.text('botol'), findsAtLeastNWidgets(1));
+    },
+  );
+
+  test('FormValidators memvalidasi teks, angka stok, harga, dan tanggal secara wajar', () {
+    expect(
+      FormValidators.requiredText('', fieldName: 'Nama obat'),
+      'Nama obat wajib diisi',
+    );
+    expect(
+      FormValidators.requiredText('A', fieldName: 'Nama obat'),
+      'Nama obat minimal 2 karakter',
+    );
+    expect(
+      FormValidators.requiredText('Paracetamol', fieldName: 'Nama obat'),
+      isNull,
+    );
+
+    expect(
+      FormValidators.positiveInt('0', fieldName: 'Jumlah'),
+      'Jumlah minimal 1',
+    );
+    expect(
+      FormValidators.positiveInt('abc', fieldName: 'Jumlah'),
+      'Jumlah harus berupa angka bulat',
+    );
+    expect(FormValidators.positiveInt('15', fieldName: 'Jumlah'), isNull);
+
+    expect(
+      FormValidators.nonNegativeInt('-5', fieldName: 'Harga total'),
+      'Harga total tidak boleh negatif',
+    );
+    expect(
+      FormValidators.nonNegativeInt('0', fieldName: 'Harga total'),
+      isNull,
+    );
+
+    // Blind count off -> cek batas stok batch; blind count on -> tidak bocorkan stok
+    expect(
+      FormValidators.stockOutInt('15', available: 10, hideCounts: false),
+      'Melebihi stok batch tersedia (10)',
+    );
+    expect(
+      FormValidators.stockOutInt('15', available: 10, hideCounts: true),
+      isNull,
+    );
+
+    // Tanggal kedaluwarsa & tanggal transaksi
+    expect(
+      FormValidators.expiryDate(null),
+      'Tanggal kedaluwarsa wajib dipilih',
+    );
+    expect(
+      FormValidators.expiryDate(
+        DateTime(2026, 12, 1),
+        dateArrived: DateTime(2026, 12, 10),
+      ),
+      'Kedaluwarsa tidak boleh sebelum tanggal masuk',
+    );
+    expect(
+      FormValidators.dateNotInFuture(
+        DateTime(2026, 12, 20),
+        fieldName: 'Tanggal masuk',
+        now: DateTime(2026, 12, 16),
+      ),
+      'Tanggal masuk tidak boleh melebihi hari ini',
+    );
+  });
+
+  testWidgets(
+    'Form menampilkan feedback error merah di bawah setiap field yang salah (BarcodeScannerPage & ItemFormDialog)',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(800, 1400);
+      tester.view.devicePixelRatio = 1.0;
+
+      const employee = UserModel(
+        uid: 'e1',
+        name: 'Karyawan',
+        role: 'employee',
+        hasAdmin: false,
+      );
+      final fakeItems = _FakeItemService([]);
+      final fakeSuppliers = _FakeSupplierService([]);
+      final fakeStock = _FakeStockService();
+
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        fakeItems.dispose();
+        fakeSuppliers.dispose();
+      });
+
+      // 1. Uji BarcodeScannerPage: isi harga negatif, biarkan nama/expiry/jumlah kosong lalu tekan Simpan Data
+      await tester.pumpWidget(
+        MyApp(
+          home: BarcodeScannerPage(
+            currentUser: employee,
+            itemService: fakeItems,
+            supplierService: fakeSuppliers,
+            stockService: fakeStock,
+            enableCamera: false,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Harga Total (Rp)'),
+        '-5000',
+      );
+      await tester.tap(find.text('Simpan Data'));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Nama obat wajib diisi'), findsOneWidget);
+      expect(find.text('Tanggal kedaluwarsa wajib dipilih'), findsOneWidget);
+      expect(find.text('Jumlah wajib diisi'), findsOneWidget);
+      expect(find.text('Harga total tidak boleh negatif'), findsOneWidget);
+
+      // Perbaiki nama obat -> error nama obat hilang realtime
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Scan atau ketik nama obat...'),
+        'Paracetamol 500 mg',
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Nama obat wajib diisi'), findsNothing);
+
+      // 2. Uji showItemFormDialog: submit kosong & 1 karakter
+      await tester.pumpWidget(
+        MyApp(
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => showItemFormDialog(ctx),
+                child: const Text('Buka Dialog'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Buka Dialog'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nama obat wajib diisi'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nama Obat *'),
+        'A',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Nama obat minimal 2 karakter'), findsOneWidget);
     },
   );
 }

@@ -12,6 +12,7 @@ import 'package:pharmadex/services/item_service.dart';
 import 'package:pharmadex/services/stock_service.dart';
 import 'package:pharmadex/services/supplier_service.dart';
 import 'package:pharmadex/theme/app_colors.dart';
+import 'package:pharmadex/utils/form_validators.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 
 /// Halaman Scan Barcode & QR – terinspirasi langsung dari frame "9. SCAN BARCODE"
@@ -61,6 +62,9 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
   StreamSubscription<List<SupplierModel>>? _suppliersSub;
   List<ItemModel> _items = const [];
   List<SupplierModel> _suppliers = const [];
+
+  final _formKey = GlobalKey<FormState>();
+  bool _submitted = false;
 
   final _productNameCtrl = TextEditingController();
   final _packageCtrl = TextEditingController();
@@ -419,33 +423,16 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
   }
 
   Future<void> _save() async {
+    setState(() => _submitted = true);
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
     final messenger = ScaffoldMessenger.of(context);
     final productName = _productNameCtrl.text.trim();
-    final count = int.tryParse(_countCtrl.text.trim()) ?? 0;
-    final price = int.tryParse(_priceCtrl.text.trim()) ?? 0;
-
-    if (productName.isEmpty) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Isi atau pilih nama obat terlebih dahulu.'),
-        ),
-      );
-      return;
-    }
-    if (_expiryDate == null) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Pilih tanggal kedaluwarsa terlebih dahulu.'),
-        ),
-      );
-      return;
-    }
-    if (count <= 0) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Jumlah stok harus lebih dari 0.')),
-      );
-      return;
-    }
+    final count = int.parse(_countCtrl.text.trim());
+    final price = _priceCtrl.text.trim().isEmpty
+        ? 0
+        : int.parse(_priceCtrl.text.trim());
+    if (_expiryDate == null) return;
 
     setState(() => _saving = true);
     try {
@@ -767,76 +754,91 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                   20,
                   MediaQuery.of(context).viewInsets.bottom + 20,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: colorScheme.outline,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Input Obat',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        if (_items.isNotEmpty)
-                          TextButton.icon(
-                            onPressed: _selectExistingItem,
-                            icon: const Icon(Icons.list_alt_rounded, size: 16),
-                            label: const Text('Pilih Obat'),
-                            style: TextButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                            ),
+                child: Form(
+                  key: _formKey,
+                  autovalidateMode: _submitted
+                      ? AutovalidateMode.onUserInteraction
+                      : AutovalidateMode.disabled,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: colorScheme.outline,
+                            borderRadius: BorderRadius.circular(2),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Nama Obat (bisa diedit jika deteksi salah / obat baru)
-                    Text(
-                      'Nama Obat',
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _productNameCtrl,
-                      onChanged: _onProductNameChanged,
-                      decoration: InputDecoration(
-                        hintText: 'Scan atau ketik nama obat...',
-                        isDense: true,
-                        suffixIcon: Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (_isAutoMatched)
-                                StatusBadge(
-                                  label: 'Auto',
-                                  icon: Icons.check_rounded,
-                                  foregroundColor: AppColors.safeFg(context),
-                                  backgroundColor: AppColors.safeBg(context),
-                                )
-                              else if (_matchedItem != null)
-                                StatusBadge(
-                                  label: 'Terdaftar',
-                                  foregroundColor: colorScheme.primary,
-                                  backgroundColor: AppColors.softBlueBg(
-                                    context,
-                                  ),
-                                )
-                                else if (_productNameCtrl.text.trim().isNotEmpty)
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Input Obat',
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          if (_items.isNotEmpty)
+                            TextButton.icon(
+                              onPressed: _selectExistingItem,
+                              icon: const Icon(
+                                Icons.list_alt_rounded,
+                                size: 16,
+                              ),
+                              label: const Text('Pilih Obat'),
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Nama Obat (bisa diedit jika deteksi salah / obat baru)
+                      Text(
+                        'Nama Obat *',
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(color: colorScheme.onSurfaceVariant),
+                      ),
+                      const SizedBox(height: 6),
+                      TextFormField(
+                        controller: _productNameCtrl,
+                        onChanged: _onProductNameChanged,
+                        validator: (v) => FormValidators.requiredText(
+                          v,
+                          fieldName: 'Nama obat',
+                          minLength: 2,
+                          maxLength: 100,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Scan atau ketik nama obat...',
+                          isDense: true,
+                          suffixIcon: Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_isAutoMatched)
+                                  StatusBadge(
+                                    label: 'Auto',
+                                    icon: Icons.check_rounded,
+                                    foregroundColor: AppColors.safeFg(context),
+                                    backgroundColor: AppColors.safeBg(context),
+                                  )
+                                else if (_matchedItem != null)
+                                  StatusBadge(
+                                    label: 'Terdaftar',
+                                    foregroundColor: colorScheme.primary,
+                                    backgroundColor: AppColors.softBlueBg(
+                                      context,
+                                    ),
+                                  )
+                                else if (_productNameCtrl.text
+                                    .trim()
+                                    .isNotEmpty)
                                   StatusBadge(
                                     label: _bpomInfo != null
                                         ? 'BPOM RI'
@@ -851,249 +853,277 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                                         ? AppColors.safeBg(context)
                                         : AppColors.warningBg(context),
                                   ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
 
-                    // Info / Status Pencarian BPOM RI
-                    if (_lookingUpBpom ||
-                        _bpomInfo != null ||
-                        _bpomError != null) ...[
-                      const SizedBox(height: 8),
-                      _buildBpomStatusBanner(context, fmt),
-                    ],
+                      // Info / Status Pencarian BPOM RI
+                      if (_lookingUpBpom ||
+                          _bpomInfo != null ||
+                          _bpomError != null) ...[
+                        const SizedBox(height: 8),
+                        _buildBpomStatusBanner(context, fmt),
+                      ],
 
-                    // Jika obat baru, tampilkan input singkat Kemasan & Satuan
-                    if (_matchedItem == null &&
-                        _productNameCtrl.text.trim().isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _packageCtrl,
-                              decoration: const InputDecoration(
-                                labelText: 'Kemasan (mis. Tablet)',
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              controller: _unitCtrl,
-                              onChanged: (_) => setState(() {}),
-                              decoration: const InputDecoration(
-                                labelText: 'Satuan (mis. strip)',
-                                isDense: true,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-
-                    const SizedBox(height: 12),
-
-                    // Batch & Expiry row (matching 7_scan_barcode.png)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Batch',
-                                style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                              ),
-                              const SizedBox(height: 6),
-                              TextField(
-                                controller: _batchCtrl,
+                      // Jika obat baru, tampilkan input singkat Kemasan & Satuan
+                      if (_matchedItem == null &&
+                          _productNameCtrl.text.trim().isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: _packageCtrl,
+                                validator: (v) => FormValidators.optionalText(
+                                  v,
+                                  fieldName: 'Kemasan',
+                                  maxLength: 50,
+                                ),
                                 decoration: const InputDecoration(
-                                  hintText: 'Contoh: A123',
+                                  labelText: 'Kemasan (mis. Tablet)',
                                   isDense: true,
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Expiry',
-                                style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                              ),
-                              const SizedBox(height: 6),
-                              InkWell(
-                                borderRadius: BorderRadius.circular(12),
-                                onTap: () async {
-                                  final picked = await showDatePicker(
-                                    context: context,
-                                    initialDate:
-                                        _expiryDate ??
-                                        DateTime.now().add(
-                                          const Duration(days: 365),
-                                        ),
-                                    firstDate: DateTime(2020),
-                                    lastDate: DateTime(2100),
-                                  );
-                                  if (picked != null && mounted) {
-                                    setState(() => _expiryDate = picked);
-                                  }
-                                },
-                                child: InputDecorator(
-                                  decoration: const InputDecoration(
-                                    isDense: true,
-                                    suffixIcon: Icon(
-                                      Icons.calendar_today_outlined,
-                                      size: 16,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    _expiryDate == null
-                                        ? 'DD / MM / YYYY'
-                                        : fmt.format(_expiryDate!),
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: _expiryDate == null
-                                          ? colorScheme.onSurfaceVariant
-                                          : colorScheme.onSurface,
-                                    ),
-                                  ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _unitCtrl,
+                                onChanged: (_) => setState(() {}),
+                                validator: (v) => FormValidators.requiredText(
+                                  v,
+                                  fieldName: 'Satuan',
+                                  minLength: 1,
+                                  maxLength: 30,
+                                ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Satuan (mis. strip)',
+                                  isDense: true,
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                       ],
-                    ),
 
-                    const SizedBox(height: 12),
+                      const SizedBox(height: 12),
 
-                    // Jumlah & Harga Total
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _countCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: 'Jumlah',
-                              hintText: '0',
-                              suffixText: unitHint,
-                              isDense: true,
+                      // Batch & Expiry row (matching 7_scan_barcode.png)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Batch',
+                                  style: Theme.of(context).textTheme.labelMedium
+                                      ?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                                const SizedBox(height: 6),
+                                TextFormField(
+                                  controller: _batchCtrl,
+                                  validator: (v) => FormValidators.optionalText(
+                                    v,
+                                    fieldName: 'Nama batch',
+                                    maxLength: 60,
+                                  ),
+                                  decoration: const InputDecoration(
+                                    hintText: 'Contoh: A123',
+                                    isDense: true,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: TextField(
-                            controller: _priceCtrl,
-                            keyboardType: TextInputType.number,
-                            decoration: const InputDecoration(
-                              labelText: 'Harga Total (Rp)',
-                              isDense: true,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 12),
-
-                    // Tanggal Masuk & Pemasok
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            icon: const Icon(Icons.login_rounded, size: 16),
-                            label: Text(
-                              'Masuk: ${fmt.format(_dateArrived)}',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            onPressed: () async {
-                              final picked = await showDatePicker(
-                                context: context,
-                                initialDate: _dateArrived,
-                                firstDate: DateTime(2020),
-                                lastDate: DateTime(2100),
-                              );
-                              if (picked != null && mounted) {
-                                setState(() {
-                                  _dateArrived = DateTime(
-                                    picked.year,
-                                    picked.month,
-                                    picked.day,
-                                    _dateArrived.hour,
-                                    _dateArrived.minute,
-                                  );
-                                });
-                              }
-                            },
-                          ),
-                        ),
-                        if (_suppliers.isNotEmpty) ...[
                           const SizedBox(width: 10),
                           Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue: _supplierId,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Pemasok',
-                                isDense: true,
-                              ),
-                              items: _suppliers
-                                  .map(
-                                    (s) => DropdownMenuItem(
-                                      value: s.id,
-                                      child: Text(
-                                        s.name.isEmpty ? s.id : s.name,
-                                        overflow: TextOverflow.ellipsis,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Expiry *',
+                                  style: Theme.of(context).textTheme.labelMedium
+                                      ?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
                                       ),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (v) => setState(() => _supplierId = v),
+                                ),
+                                const SizedBox(height: 6),
+                                DatePickerFormField(
+                                  value: _expiryDate,
+                                  displayText: _expiryDate == null
+                                      ? 'DD / MM / YYYY'
+                                      : fmt.format(_expiryDate!),
+                                  isPlaceholder: _expiryDate == null,
+                                  validator: (_) => FormValidators.expiryDate(
+                                    _expiryDate,
+                                    dateArrived: _dateArrived,
+                                  ),
+                                  onTap: () async {
+                                    final picked = await showDatePicker(
+                                      context: context,
+                                      initialDate:
+                                          _expiryDate ??
+                                          DateTime.now().add(
+                                            const Duration(days: 365),
+                                          ),
+                                      firstDate: DateTime(2020),
+                                      lastDate: DateTime(2100),
+                                    );
+                                    if (picked != null && mounted) {
+                                      setState(() => _expiryDate = picked);
+                                      if (_submitted) {
+                                        _formKey.currentState?.validate();
+                                      }
+                                    }
+                                  },
+                                ),
+                              ],
                             ),
                           ),
                         ],
-                      ],
-                    ),
-
-                    const SizedBox(height: 18),
-
-                    SizedBox(
-                      width: double.infinity,
-                      height: 48,
-                      child: FilledButton(
-                        onPressed: _saving ? null : _save,
-                        style: FilledButton.styleFrom(
-                          shape: const StadiumBorder(),
-                        ),
-                        child: _saving
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Text('Simpan Data'),
                       ),
-                    ),
-                  ],
+
+                      const SizedBox(height: 12),
+
+                      // Jumlah & Harga Total
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: TextFormField(
+                              controller: _countCtrl,
+                              keyboardType: TextInputType.number,
+                              validator: (v) => FormValidators.positiveInt(
+                                v,
+                                fieldName: 'Jumlah',
+                              ),
+                              decoration: InputDecoration(
+                                labelText: 'Jumlah *',
+                                hintText: '0',
+                                suffixText: unitHint,
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextFormField(
+                              controller: _priceCtrl,
+                              keyboardType: TextInputType.number,
+                              validator: (v) => FormValidators.nonNegativeInt(
+                                v,
+                                fieldName: 'Harga total',
+                                allowEmptyAsZero: true,
+                              ),
+                              decoration: const InputDecoration(
+                                labelText: 'Harga Total (Rp)',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 12),
+
+                      // Tanggal Masuk & Pemasok
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: DatePickerFormField(
+                              value: _dateArrived,
+                              labelText: 'Tanggal Masuk',
+                              displayText: fmt.format(_dateArrived),
+                              icon: Icons.login_rounded,
+                              validator: (_) => FormValidators.dateNotInFuture(
+                                _dateArrived,
+                                fieldName: 'Tanggal masuk',
+                              ),
+                              onTap: () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: _dateArrived,
+                                  firstDate: DateTime(2020),
+                                  lastDate: DateTime(2100),
+                                );
+                                if (picked != null && mounted) {
+                                  setState(() {
+                                    _dateArrived = DateTime(
+                                      picked.year,
+                                      picked.month,
+                                      picked.day,
+                                      _dateArrived.hour,
+                                      _dateArrived.minute,
+                                    );
+                                  });
+                                  if (_submitted) {
+                                    _formKey.currentState?.validate();
+                                  }
+                                }
+                              },
+                            ),
+                          ),
+                          if (_suppliers.isNotEmpty) ...[
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                initialValue: _supplierId,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Pemasok',
+                                  isDense: true,
+                                ),
+                                items: _suppliers
+                                    .map(
+                                      (s) => DropdownMenuItem(
+                                        value: s.id,
+                                        child: Text(
+                                          s.name.isEmpty ? s.id : s.name,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (v) =>
+                                    setState(() => _supplierId = v),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+
+                      const SizedBox(height: 18),
+
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: FilledButton(
+                          onPressed: _saving ? null : _save,
+                          style: FilledButton.styleFrom(
+                            shape: const StadiumBorder(),
+                          ),
+                          child: _saving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text('Simpan Data'),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

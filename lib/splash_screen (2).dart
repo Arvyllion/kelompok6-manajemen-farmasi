@@ -15,6 +15,7 @@ import 'package:pharmadex/services/supplier_service.dart';
 import 'package:pharmadex/services/user_service.dart';
 import 'package:pharmadex/theme/app_colors.dart';
 import 'package:pharmadex/utils/expiry_helper.dart';
+import 'package:pharmadex/utils/form_validators.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 import 'package:pharmadex/widgets/item_form_dialog.dart';
 import 'package:pharmadex/widgets/sort_bar.dart';
@@ -863,6 +864,9 @@ class _SupplierFormDialog extends StatefulWidget {
 }
 
 class _SupplierFormDialogState extends State<_SupplierFormDialog> {
+  final _formKey = GlobalKey<FormState>();
+  bool _submitted = false;
+
   late final TextEditingController _nameCtrl = TextEditingController(
     text: widget.existing?.name ?? '',
   );
@@ -886,6 +890,8 @@ class _SupplierFormDialogState extends State<_SupplierFormDialog> {
   }
 
   void _submit() {
+    setState(() => _submitted = true);
+    if (!(_formKey.currentState?.validate() ?? false)) return;
     Navigator.pop(
       context,
       _SupplierFormResult(
@@ -904,42 +910,62 @@ class _SupplierFormDialogState extends State<_SupplierFormDialog> {
         widget.existing == null ? 'Tambah Pemasok Baru' : 'Ubah Data Pemasok',
       ),
       content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: _nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Nama Pemasok *',
-                border: OutlineInputBorder(),
+        child: Form(
+          key: _formKey,
+          autovalidateMode: _submitted
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Nama Pemasok *',
+                  hintText: 'Contoh: PT Kimia Farma',
+                ),
+                validator: (v) => FormValidators.requiredText(
+                  v,
+                  fieldName: 'Nama pemasok',
+                  minLength: 2,
+                  maxLength: 100,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _typeCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Jenis (mis. Distributor, PBF)',
-                border: OutlineInputBorder(),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _typeCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Jenis (mis. Distributor, PBF)',
+                ),
+                validator: (v) => FormValidators.optionalText(
+                  v,
+                  fieldName: 'Jenis pemasok',
+                  maxLength: 50,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _locCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Lokasi / Alamat',
-                border: OutlineInputBorder(),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _locCtrl,
+                decoration: const InputDecoration(labelText: 'Lokasi / Alamat'),
+                validator: (v) => FormValidators.optionalText(
+                  v,
+                  fieldName: 'Lokasi / alamat',
+                  maxLength: 150,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _descCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Deskripsi',
-                border: OutlineInputBorder(),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _descCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'Deskripsi'),
+                validator: (v) => FormValidators.optionalText(
+                  v,
+                  fieldName: 'Deskripsi',
+                  maxLength: 300,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       actions: [
@@ -1243,6 +1269,9 @@ class BatchCorrectionSheet extends StatefulWidget {
 }
 
 class _BatchCorrectionSheetState extends State<BatchCorrectionSheet> {
+  final _formKey = GlobalKey<FormState>();
+  bool _submitted = false;
+
   late final Stream<List<ItemModel>> _itemsStream = widget.itemService
       .watchItems();
   late final Stream<List<SupplierModel>> _suppliersStream = widget
@@ -1324,37 +1353,19 @@ class _BatchCorrectionSheetState extends State<BatchCorrectionSheet> {
   }
 
   Future<void> _submit() async {
+    setState(() => _submitted = true);
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
     final messenger = ScaffoldMessenger.of(context);
     final itemId = _selectedItemId;
     final batchId = _selectedBatchId;
-    final newCount = int.tryParse(_countCtrl.text.trim());
-    final totalPrice = int.tryParse(_priceCtrl.text.trim()) ?? 0;
-    final reason = _reasonCtrl.text.trim();
+    if (itemId == null || batchId == null) return;
 
-    if (itemId == null || batchId == null) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Pilih obat dan batch terlebih dahulu.')),
-      );
-      return;
-    }
-    if (newCount == null || newCount < 0) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Jumlah stok harus angka 0 atau lebih.')),
-      );
-      return;
-    }
-    if (totalPrice < 0) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Harga pembelian tidak boleh negatif.')),
-      );
-      return;
-    }
-    if (reason.isEmpty) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Alasan koreksi wajib diisi.')),
-      );
-      return;
-    }
+    final newCount = int.parse(_countCtrl.text.trim());
+    final totalPrice = _priceCtrl.text.trim().isEmpty
+        ? 0
+        : int.parse(_priceCtrl.text.trim());
+    final reason = _reasonCtrl.text.trim();
 
     setState(() => _saving = true);
     try {
@@ -1402,270 +1413,288 @@ class _BatchCorrectionSheetState extends State<BatchCorrectionSheet> {
         bottom: MediaQuery.of(context).viewInsets.bottom + 20,
       ),
       child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Koreksi Batch (Manajer)',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Tutup',
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-
-            if (widget.initialBatch == null) ...[
-              StreamBuilder<List<ItemModel>>(
-                stream: _itemsStream,
-                builder: (context, itemSnap) {
-                  final items = itemSnap.data ?? [];
-                  final validItemId = items.any((i) => i.id == _selectedItemId)
-                      ? _selectedItemId
-                      : null;
-
-                  return DropdownButtonFormField<String>(
-                    key: ValueKey('item_$validItemId'),
-                    initialValue: validItemId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Pilih Obat',
-                      border: OutlineInputBorder(),
+        child: Form(
+          key: _formKey,
+          autovalidateMode: _submitted
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Koreksi Batch (Manajer)',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                    items: items
-                        .map(
-                          (i) => DropdownMenuItem(
-                            value: i.id,
-                            child: Text(
-                              i.name.isEmpty ? i.id : i.name,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (v) {
-                      setState(() {
-                        _selectedItemId = v;
-                        _selectedBatchId = null;
-                        _batchesStream = v == null
-                            ? null
-                            : widget.batchService.watchBatches(
-                                v,
-                                includeZeroCount: true,
-                              );
-                      });
-                    },
-                  );
-                },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    tooltip: 'Tutup',
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
               ),
               const SizedBox(height: 12),
-              if (_batchesStream != null) ...[
-                StreamBuilder<List<BatchModel>>(
-                  stream: _batchesStream,
-                  builder: (context, batchSnap) {
-                    final batches = batchSnap.data ?? [];
-                    final validBatchId =
-                        batches.any((b) => b.id == _selectedBatchId)
-                        ? _selectedBatchId
+
+              if (widget.initialBatch == null) ...[
+                StreamBuilder<List<ItemModel>>(
+                  stream: _itemsStream,
+                  builder: (context, itemSnap) {
+                    final items = itemSnap.data ?? [];
+                    final validItemId = items.any((i) => i.id == _selectedItemId)
+                        ? _selectedItemId
                         : null;
 
-                    if (batches.isEmpty) {
-                      return const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: Text('Obat ini belum memiliki batch.'),
-                      );
-                    }
-
                     return DropdownButtonFormField<String>(
-                      key: ValueKey('batch_${_selectedItemId}_$validBatchId'),
-                      initialValue: validBatchId,
+                      key: ValueKey('item_$validItemId'),
+                      initialValue: validItemId,
                       isExpanded: true,
                       decoration: const InputDecoration(
-                        labelText: 'Pilih Batch',
-                        border: OutlineInputBorder(),
+                        labelText: 'Pilih Obat',
                       ),
-                      items: batches.map((b) {
-                        final label = b.name.isEmpty ? b.id : b.name;
-                        final exp = DateFormat('dd/MM/yy').format(b.expiryDate);
-                        return DropdownMenuItem(
-                          value: b.id,
-                          child: Text(
-                            '$label (Stok: ${b.count} • Exp: $exp)',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        );
-                      }).toList(),
+                      validator: (v) =>
+                          v == null ? 'Pilih obat terlebih dahulu' : null,
+                      items: items
+                          .map(
+                            (i) => DropdownMenuItem(
+                              value: i.id,
+                              child: Text(
+                                i.name.isEmpty ? i.id : i.name,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          )
+                          .toList(),
                       onChanged: (v) {
-                        if (v == null) return;
-                        final chosen = batches.firstWhere((b) => b.id == v);
-                        setState(() => _populateFromBatch(chosen));
+                        setState(() {
+                          _selectedItemId = v;
+                          _selectedBatchId = null;
+                          _batchesStream = v == null
+                              ? null
+                              : widget.batchService.watchBatches(
+                                  v,
+                                  includeZeroCount: true,
+                                );
+                        });
                       },
                     );
                   },
                 ),
                 const SizedBox(height: 12),
-              ],
-            ],
+                if (_batchesStream != null) ...[
+                  StreamBuilder<List<BatchModel>>(
+                    stream: _batchesStream,
+                    builder: (context, batchSnap) {
+                      final batches = batchSnap.data ?? [];
+                      final validBatchId =
+                          batches.any((b) => b.id == _selectedBatchId)
+                          ? _selectedBatchId
+                          : null;
 
-            if (_selectedBatchId != null) ...[
-              TextField(
-                controller: _nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Batch',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _countCtrl,
-                      keyboardType: TextInputType.number,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        labelText: 'Jumlah Stok',
-                        helperText:
-                            'Awal: $_originalCount (${delta >= 0 ? '+$delta' : '$delta'})',
-                        border: const OutlineInputBorder(),
-                      ),
-                    ),
+                      if (batches.isEmpty) {
+                        return const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: Text('Obat ini belum memiliki batch.'),
+                        );
+                      }
+
+                      return DropdownButtonFormField<String>(
+                        key: ValueKey('batch_${_selectedItemId}_$validBatchId'),
+                        initialValue: validBatchId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Pilih Batch',
+                        ),
+                        validator: (v) =>
+                            v == null ? 'Pilih batch terlebih dahulu' : null,
+                        items: batches.map((b) {
+                          final label = b.name.isEmpty ? b.id : b.name;
+                          final exp = DateFormat('dd/MM/yy').format(b.expiryDate);
+                          return DropdownMenuItem(
+                            value: b.id,
+                            child: Text(
+                              '$label (Stok: ${b.count} • Exp: $exp)',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          );
+                        }).toList(),
+                        onChanged: (v) {
+                          if (v == null) return;
+                          final chosen = batches.firstWhere((b) => b.id == v);
+                          setState(() => _populateFromBatch(chosen));
+                        },
+                      );
+                    },
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextField(
-                      controller: _priceCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'Harga Total (Rp)',
-                        helperText: ' ',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                  ),
+                  const SizedBox(height: 12),
                 ],
-              ),
-              const SizedBox(height: 12),
-              StreamBuilder<List<SupplierModel>>(
-                stream: _suppliersStream,
-                builder: (context, supSnap) {
-                  final suppliers = supSnap.data ?? [];
-                  final validSupId = suppliers.any((s) => s.id == _supplierId)
-                      ? _supplierId
-                      : '';
-                  return DropdownButtonFormField<String>(
-                    key: ValueKey('sup_${_selectedBatchId}_$validSupId'),
-                    initialValue: validSupId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Pemasok',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: [
-                      const DropdownMenuItem(
-                        value: '',
-                        child: Text(
-                          'Tanpa Pemasok',
-                          overflow: TextOverflow.ellipsis,
+              ],
+
+              if (_selectedBatchId != null) ...[
+                TextFormField(
+                  controller: _nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Nama Batch'),
+                  validator: (v) => FormValidators.optionalText(
+                    v,
+                    fieldName: 'Nama batch',
+                    maxLength: 60,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _countCtrl,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          labelText: 'Jumlah Stok',
+                          helperText:
+                              'Awal: $_originalCount (${delta >= 0 ? '+$delta' : '$delta'})',
+                        ),
+                        validator: (v) => FormValidators.nonNegativeInt(
+                          v,
+                          fieldName: 'Jumlah stok',
+                          max: FormValidators.maxStockQty,
                         ),
                       ),
-                      ...suppliers.map(
-                        (s) => DropdownMenuItem(
-                          value: s.id,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _priceCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: 'Harga Total (Rp)',
+                          helperText: ' ',
+                        ),
+                        validator: (v) => FormValidators.nonNegativeInt(
+                          v,
+                          fieldName: 'Harga total',
+                          allowEmptyAsZero: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                StreamBuilder<List<SupplierModel>>(
+                  stream: _suppliersStream,
+                  builder: (context, supSnap) {
+                    final suppliers = supSnap.data ?? [];
+                    final validSupId = suppliers.any((s) => s.id == _supplierId)
+                        ? _supplierId
+                        : '';
+                    return DropdownButtonFormField<String>(
+                      key: ValueKey('sup_${_selectedBatchId}_$validSupId'),
+                      initialValue: validSupId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Pemasok'),
+                      items: [
+                        const DropdownMenuItem(
+                          value: '',
                           child: Text(
-                            s.name.isEmpty ? s.id : s.name,
+                            'Tanpa Pemasok',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                      ),
-                    ],
-                    onChanged: (v) => setState(() => _supplierId = v ?? ''),
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.login, size: 16),
-                      label: Text(
-                        'Masuk:\n${fmt.format(_dateArrived)}',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      onPressed: () => _pickDate(
-                        current: _dateArrived,
-                        onPicked: (d) => setState(() => _dateArrived = d),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.event_busy, size: 16),
-                      label: Text(
-                        'Exp:\n${fmt.format(_expiryDate)}',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      onPressed: () => _pickDate(
-                        current: _expiryDate,
-                        onPicked: (d) => setState(() => _expiryDate = d),
+                        ...suppliers.map(
+                          (s) => DropdownMenuItem(
+                            value: s.id,
+                            child: Text(
+                              s.name.isEmpty ? s.id : s.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                      onChanged: (v) => setState(() => _supplierId = v ?? ''),
+                    );
+                  },
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: DatePickerFormField(
+                        value: _dateArrived,
+                        labelText: 'Tanggal Masuk',
+                        displayText: fmt.format(_dateArrived),
+                        icon: Icons.login,
+                        onTap: () => _pickDate(
+                          current: _dateArrived,
+                          onPicked: (d) => setState(() => _dateArrived = d),
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.calendar_month_outlined, size: 16),
-                  label: Text(
-                    'Tanggal Koreksi: ${fmt.format(_correctionDate)}',
-                  ),
-                  onPressed: () => _pickDate(
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DatePickerFormField(
+                        value: _expiryDate,
+                        labelText: 'Kedaluwarsa',
+                        displayText: fmt.format(_expiryDate),
+                        icon: Icons.event_busy,
+                        onTap: () => _pickDate(
+                          current: _expiryDate,
+                          onPicked: (d) => setState(() => _expiryDate = d),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                DatePickerFormField(
+                  value: _correctionDate,
+                  labelText: 'Tanggal Koreksi',
+                  displayText: fmt.format(_correctionDate),
+                  icon: Icons.calendar_month_outlined,
+                  onTap: () => _pickDate(
                     current: _correctionDate,
                     onPicked: (d) => setState(() => _correctionDate = d),
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _reasonCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Alasan Koreksi (wajib)',
-                  border: OutlineInputBorder(),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _reasonCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Alasan Koreksi (wajib)',
+                    hintText: 'Contoh: Selisih hitung opname',
+                  ),
+                  validator: (v) => FormValidators.requiredText(
+                    v,
+                    fieldName: 'Alasan koreksi',
+                    minLength: 3,
+                    maxLength: 250,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _saving ? null : _submit,
-                  child: _saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text('Simpan Koreksi'),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    onPressed: _saving ? null : _submit,
+                    child: _saving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text('Simpan Koreksi'),
+                  ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

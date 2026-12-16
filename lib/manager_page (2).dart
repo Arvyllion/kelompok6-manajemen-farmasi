@@ -13,6 +13,7 @@ import 'package:pharmadex/services/stock_service.dart';
 import 'package:pharmadex/services/supplier_service.dart';
 import 'package:pharmadex/theme/app_colors.dart';
 import 'package:pharmadex/utils/expiry_helper.dart';
+import 'package:pharmadex/utils/form_validators.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 import 'package:pharmadex/widgets/sort_bar.dart';
 
@@ -825,6 +826,8 @@ class _QuickStockUpdateCard extends StatefulWidget {
 }
 
 class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
+  final _formKey = GlobalKey<FormState>();
+  bool _submitted = false;
   _QuickFlowMode _mode = _QuickFlowMode.incoming;
   String? _selectedBatchId;
   final _qtyCtrl = TextEditingController(text: '1');
@@ -848,19 +851,17 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
 
   void _step(int delta) {
     final current = int.tryParse(_qtyCtrl.text.trim()) ?? 0;
-    final next = (current + delta).clamp(1, 999999);
+    final next = (current + delta).clamp(1, FormValidators.maxStockQty);
     setState(() => _qtyCtrl.text = '$next');
+    if (_submitted) _formKey.currentState?.validate();
   }
 
   Future<void> _submit() async {
+    setState(() => _submitted = true);
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+
     final messenger = ScaffoldMessenger.of(context);
-    final qty = int.tryParse(_qtyCtrl.text.trim()) ?? 0;
-    if (qty <= 0) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Jumlah harus lebih dari 0.')),
-      );
-      return;
-    }
+    final qty = int.parse(_qtyCtrl.text.trim());
 
     final batch = _activeBatch;
     final note = _noteCtrl.text.trim();
@@ -898,6 +899,7 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
       }
       if (mounted) {
         _noteCtrl.clear();
+        setState(() => _submitted = false);
         messenger.showSnackBar(
           const SnackBar(content: Text('Perubahan stok berhasil disimpan.')),
         );
@@ -925,119 +927,137 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Segmented 3-tab selector (Best Design Update Stok)
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(12),
+        child: Form(
+          key: _formKey,
+          autovalidateMode: _submitted
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Segmented 3-tab selector (Best Design Update Stok)
+              Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    _modeTab('Stok Masuk', _QuickFlowMode.incoming),
+                    _modeTab('Stok Keluar', _QuickFlowMode.outgoing),
+                    _modeTab('Kedaluwarsa', _QuickFlowMode.expiry),
+                  ],
+                ),
               ),
-              child: Row(
+              const SizedBox(height: 12),
+
+              // Pilih Batch
+              DropdownButtonFormField<String>(
+                key: ValueKey('quick_batch_${batch.id}'),
+                initialValue: batch.id,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Batch Target',
+                  isDense: true,
+                ),
+                items: widget.batches.map((b) {
+                  final label = b.name.isEmpty ? b.id : b.name;
+                  final exp = DateFormat('dd/MM/yy').format(b.expiryDate);
+                  return DropdownMenuItem(
+                    value: b.id,
+                    child: Text(
+                      widget.hideCounts
+                          ? '$label • Exp: $exp'
+                          : '$label (${b.count} ${widget.unitLabel} • Exp: $exp)',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                }).toList(),
+                onChanged: (v) {
+                  setState(() => _selectedBatchId = v);
+                  if (_submitted) _formKey.currentState?.validate();
+                },
+              ),
+              const SizedBox(height: 12),
+
+              // Stepper Row (- [ 20 ] +) matching 3_detail_obat.png
+              Text(
+                'Jumlah (${widget.unitLabel}) *',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _modeTab('Stok Masuk', _QuickFlowMode.incoming),
-                  _modeTab('Stok Keluar', _QuickFlowMode.outgoing),
-                  _modeTab('Kedaluwarsa', _QuickFlowMode.expiry),
+                  OutlinedButton(
+                    onPressed: () => _step(-1),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                      padding: EdgeInsets.zero,
+                    ),
+                    child: const Icon(Icons.remove),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _qtyCtrl,
+                      keyboardType: TextInputType.number,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      onChanged: (_) => setState(() {}),
+                      validator: (v) => _mode == _QuickFlowMode.incoming
+                          ? FormValidators.positiveInt(v, fieldName: 'Jumlah')
+                          : FormValidators.stockOutInt(
+                              v,
+                              available: batch.count,
+                              hideCounts: widget.hideCounts,
+                            ),
+                      decoration: const InputDecoration(isDense: true),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton(
+                    onPressed: () => _step(1),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                      padding: EdgeInsets.zero,
+                    ),
+                    child: const Icon(Icons.add),
+                  ),
                 ],
               ),
-            ),
-            const SizedBox(height: 12),
-
-            // Pilih Batch
-            DropdownButtonFormField<String>(
-              key: ValueKey('quick_batch_${batch.id}'),
-              initialValue: batch.id,
-              isExpanded: true,
-              decoration: const InputDecoration(
-                labelText: 'Batch Target',
-                isDense: true,
-              ),
-              items: widget.batches.map((b) {
-                final label = b.name.isEmpty ? b.id : b.name;
-                final exp = DateFormat('dd/MM/yy').format(b.expiryDate);
-                return DropdownMenuItem(
-                  value: b.id,
-                  child: Text(
-                    widget.hideCounts
-                        ? '$label • Exp: $exp'
-                        : '$label (${b.count} ${widget.unitLabel} • Exp: $exp)',
-                    overflow: TextOverflow.ellipsis,
+              if (!widget.hideCounts) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Stok batch setelah update: ${projected < 0 ? 0 : projected} ${widget.unitLabel}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: projected < 0
+                        ? AppColors.danger
+                        : AppColors.safeFg(context),
                   ),
-                );
-              }).toList(),
-              onChanged: (v) => setState(() => _selectedBatchId = v),
-            ),
-            const SizedBox(height: 12),
-
-            // Stepper Row (- [ 20 ] +) matching 3_detail_obat.png
-            Text(
-              'Jumlah (${widget.unitLabel})',
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                OutlinedButton(
-                  onPressed: () => _step(-1),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(44, 44),
-                    padding: EdgeInsets.zero,
-                  ),
-                  child: const Icon(Icons.remove),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    controller: _qtyCtrl,
-                    keyboardType: TextInputType.number,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(isDense: true),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                FilledButton(
-                  onPressed: () => _step(1),
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(44, 44),
-                    padding: EdgeInsets.zero,
-                  ),
-                  child: const Icon(Icons.add),
                 ),
               ],
-            ),
-            if (!widget.hideCounts) ...[
-              const SizedBox(height: 6),
-              Text(
-                'Stok batch setelah update: ${projected < 0 ? 0 : projected} ${widget.unitLabel}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: projected < 0
-                      ? AppColors.danger
-                      : AppColors.safeFg(context),
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
+              const SizedBox(height: 12),
 
-            // Tanggal Transaksi
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.calendar_month_outlined, size: 16),
-                label: Text(
-                  'Tanggal Transaksi: ${DateFormat('dd/MM/yyyy').format(_txDate)}',
+              // Tanggal Transaksi
+              DatePickerFormField(
+                value: _txDate,
+                labelText: 'Tanggal Transaksi',
+                displayText: DateFormat('dd/MM/yyyy').format(_txDate),
+                icon: Icons.calendar_month_outlined,
+                validator: (_) => FormValidators.dateNotInFuture(
+                  _txDate,
+                  fieldName: 'Tanggal transaksi',
                 ),
-                onPressed: () async {
+                onTap: () async {
                   final picked = await showDatePicker(
                     context: context,
                     initialDate: _txDate,
@@ -1054,41 +1074,47 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
                         _txDate.minute,
                       );
                     });
+                    if (_submitted) _formKey.currentState?.validate();
                   }
                 },
               ),
-            ),
-            const SizedBox(height: 10),
+              const SizedBox(height: 10),
 
-            // Catatan opsional
-            TextField(
-              controller: _noteCtrl,
-              decoration: const InputDecoration(
-                hintText: 'Tulis catatan perubahan stok (opsional)',
-                prefixIcon: Icon(Icons.edit_note_rounded, size: 20),
-                isDense: true,
+              // Catatan opsional
+              TextFormField(
+                controller: _noteCtrl,
+                validator: (v) => FormValidators.optionalText(
+                  v,
+                  fieldName: 'Catatan',
+                  maxLength: 200,
+                ),
+                decoration: const InputDecoration(
+                  hintText: 'Tulis catatan perubahan stok (opsional)',
+                  prefixIcon: Icon(Icons.edit_note_rounded, size: 20),
+                  isDense: true,
+                ),
               ),
-            ),
-            const SizedBox(height: 14),
+              const SizedBox(height: 14),
 
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _saving ? null : _submit,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.check_rounded, size: 18),
-                label: const Text('Simpan Perubahan'),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: _saving ? null : _submit,
+                  icon: _saving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.check_rounded, size: 18),
+                  label: const Text('Simpan Perubahan'),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1100,7 +1126,10 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
     return Expanded(
       child: InkWell(
         borderRadius: BorderRadius.circular(9),
-        onTap: () => setState(() => _mode = mode),
+        onTap: () {
+          setState(() => _mode = mode);
+          if (_submitted) _formKey.currentState?.validate();
+        },
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 9),
           decoration: BoxDecoration(
@@ -1157,6 +1186,8 @@ class _BatchActionDialog extends StatefulWidget {
 }
 
 class _BatchActionDialogState extends State<_BatchActionDialog> {
+  final _formKey = GlobalKey<FormState>();
+  bool _submitted = false;
   final _qtyCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   DateTime _dateInitiated = DateTime.now();
@@ -1185,7 +1216,21 @@ class _BatchActionDialogState extends State<_BatchActionDialog> {
           _dateInitiated.minute,
         );
       });
+      if (_submitted) _formKey.currentState?.validate();
     }
+  }
+
+  void _submit() {
+    setState(() => _submitted = true);
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    Navigator.pop(
+      context,
+      _BatchActionResult(
+        quantity: int.parse(_qtyCtrl.text.trim()),
+        note: _descCtrl.text.trim(),
+        dateInitiated: _dateInitiated,
+      ),
+    );
   }
 
   @override
@@ -1196,50 +1241,93 @@ class _BatchActionDialogState extends State<_BatchActionDialog> {
       _BatchAction.expiry => 'Catat Stok Kedaluwarsa',
       _BatchAction.correct => 'Koreksi Stok (Manajer)',
     };
+    final isCorrection = widget.action == _BatchAction.correct;
 
     return AlertDialog(
       title: Text(title),
       content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Batch: ${widget.batch.name.isEmpty ? widget.batch.id : widget.batch.name}',
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            if (!widget.hideCounts) ...[
-              const SizedBox(height: 4),
-              Text('Stok saat ini: ${widget.batch.count} ${widget.unitLabel}'),
-            ],
-            const SizedBox(height: 12),
-            TextField(
-              controller: _qtyCtrl,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Jumlah (${widget.unitLabel})',
+        child: Form(
+          key: _formKey,
+          autovalidateMode: _submitted
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Batch: ${widget.batch.name.isEmpty ? widget.batch.id : widget.batch.name}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.calendar_month_outlined, size: 18),
-                label: Text(
-                  'Tanggal Transaksi: ${DateFormat('dd/MM/yyyy').format(_dateInitiated)}',
+              if (!widget.hideCounts) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Stok saat ini: ${widget.batch.count} ${widget.unitLabel}',
                 ),
-                onPressed: _pickDate,
+              ],
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _qtyCtrl,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Jumlah (${widget.unitLabel}) *',
+                ),
+                validator: (v) => switch (widget.action) {
+                  _BatchAction.receive => FormValidators.positiveInt(
+                    v,
+                    fieldName: 'Jumlah',
+                  ),
+                  _BatchAction.issue || _BatchAction.expiry =>
+                    FormValidators.stockOutInt(
+                      v,
+                      available: widget.batch.count,
+                      hideCounts: widget.hideCounts,
+                    ),
+                  _BatchAction.correct => FormValidators.nonNegativeInt(
+                    v,
+                    fieldName: 'Jumlah stok',
+                    max: FormValidators.maxStockQty,
+                  ),
+                },
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _descCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'Catatan (opsional)',
+              const SizedBox(height: 12),
+              DatePickerFormField(
+                value: _dateInitiated,
+                labelText: 'Tanggal Transaksi',
+                displayText: DateFormat('dd/MM/yyyy').format(_dateInitiated),
+                icon: Icons.calendar_month_outlined,
+                validator: isCorrection
+                    ? null
+                    : (_) => FormValidators.dateNotInFuture(
+                        _dateInitiated,
+                        fieldName: 'Tanggal transaksi',
+                      ),
+                onTap: _pickDate,
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _descCtrl,
+                maxLines: 2,
+                decoration: InputDecoration(
+                  labelText: isCorrection
+                      ? 'Alasan Koreksi (wajib)'
+                      : 'Catatan (opsional)',
+                ),
+                validator: isCorrection
+                    ? (v) => FormValidators.requiredText(
+                        v,
+                        fieldName: 'Alasan koreksi',
+                        minLength: 3,
+                        maxLength: 200,
+                      )
+                    : (v) => FormValidators.optionalText(
+                        v,
+                        fieldName: 'Catatan',
+                        maxLength: 200,
+                      ),
+              ),
+            ],
+          ),
         ),
       ),
       actions: [
@@ -1247,19 +1335,7 @@ class _BatchActionDialogState extends State<_BatchActionDialog> {
           onPressed: () => Navigator.pop(context),
           child: const Text('Batal'),
         ),
-        FilledButton(
-          onPressed: () {
-            Navigator.pop(
-              context,
-              _BatchActionResult(
-                quantity: int.tryParse(_qtyCtrl.text.trim()) ?? 0,
-                note: _descCtrl.text.trim(),
-                dateInitiated: _dateInitiated,
-              ),
-            );
-          },
-          child: const Text('Simpan'),
-        ),
+        FilledButton(onPressed: _submit, child: const Text('Simpan')),
       ],
     );
   }
@@ -1457,8 +1533,10 @@ class _AddBatchSheet extends StatefulWidget {
 }
 
 class _AddBatchSheetState extends State<_AddBatchSheet> {
+  final _formKey = GlobalKey<FormState>();
+  bool _submitted = false;
   final _nameCtrl = TextEditingController();
-  final _countCtrl = TextEditingController(text: '0');
+  final _countCtrl = TextEditingController();
   final _priceCtrl = TextEditingController(text: '0');
   DateTime _dateArrived = DateTime.now();
   DateTime? _expiryDate;
@@ -1474,16 +1552,16 @@ class _AddBatchSheetState extends State<_AddBatchSheet> {
   }
 
   Future<void> _save() async {
+    setState(() => _submitted = true);
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_expiryDate == null) return;
+
     final messenger = ScaffoldMessenger.of(context);
-    final count = int.tryParse(_countCtrl.text.trim()) ?? 0;
-    if (_expiryDate == null) {
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Pilih tanggal kedaluwarsa terlebih dahulu.'),
-        ),
-      );
-      return;
-    }
+    final count = int.parse(_countCtrl.text.trim());
+    final price = _priceCtrl.text.trim().isEmpty
+        ? 0
+        : int.parse(_priceCtrl.text.trim());
+
     setState(() => _saving = true);
     try {
       final batch = BatchModel(
@@ -1493,7 +1571,7 @@ class _AddBatchSheetState extends State<_AddBatchSheet> {
         dateArrived: _dateArrived,
         count: count,
         supplierId: _supplierId ?? '',
-        totalPurchasePrice: int.tryParse(_priceCtrl.text.trim()) ?? 0,
+        totalPurchasePrice: price,
       );
       await widget.stockService.createBatchWithStock(
         itemId: widget.item.id,
@@ -1525,146 +1603,176 @@ class _AddBatchSheetState extends State<_AddBatchSheet> {
         bottom: MediaQuery.of(context).viewInsets.bottom + 20,
       ),
       child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Tambah Batch – ${widget.item.name}',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _nameCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Nama Batch (opsional)',
+        child: Form(
+          key: _formKey,
+          autovalidateMode: _submitted
+              ? AutovalidateMode.onUserInteraction
+              : AutovalidateMode.disabled,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Tambah Batch – ${widget.item.name}',
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
-            ),
-            const SizedBox(height: 12),
-            if (widget.suppliers.isNotEmpty) ...[
-              DropdownButtonFormField<String>(
-                initialValue: _supplierId,
-                isExpanded: true,
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _nameCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'Pemasok (opsional)',
+                  labelText: 'Nama Batch (opsional)',
                 ),
-                items: widget.suppliers
-                    .map(
-                      (s) => DropdownMenuItem(
-                        value: s.id,
-                        child: Text(
-                          s.name.isEmpty ? s.id : s.name,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) => setState(() => _supplierId = v),
+                validator: (v) => FormValidators.optionalText(
+                  v,
+                  fieldName: 'Nama batch',
+                  maxLength: 60,
+                ),
               ),
               const SizedBox(height: 12),
-            ],
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _countCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: 'Jumlah',
-                      suffixText: widget.item.unit,
-                    ),
+              if (widget.suppliers.isNotEmpty) ...[
+                DropdownButtonFormField<String>(
+                  initialValue: _supplierId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Pemasok (opsional)',
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _priceCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Harga Total (Rp)',
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.login, size: 16),
-                    label: Text(
-                      'Masuk:\n${fmt.format(_dateArrived)}',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: _dateArrived,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2100),
-                      );
-                      if (picked != null && mounted) {
-                        setState(() {
-                          _dateArrived = DateTime(
-                            picked.year,
-                            picked.month,
-                            picked.day,
-                            _dateArrived.hour,
-                            _dateArrived.minute,
-                          );
-                        });
-                      }
-                    },
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.calendar_month_outlined, size: 16),
-                    label: Text(
-                      _expiryDate == null
-                          ? 'Pilih\nKedaluwarsa'
-                          : 'Exp:\n${fmt.format(_expiryDate!)}',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    onPressed: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate:
-                            _expiryDate ??
-                            DateTime.now().add(const Duration(days: 365)),
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2100),
-                      );
-                      if (picked != null && mounted) {
-                        setState(() => _expiryDate = picked);
-                      }
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: _saving ? null : _save,
-                child: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
+                  items: widget.suppliers
+                      .map(
+                        (s) => DropdownMenuItem(
+                          value: s.id,
+                          child: Text(
+                            s.name.isEmpty ? s.id : s.name,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       )
-                    : const Text('Simpan Batch'),
+                      .toList(),
+                  onChanged: (v) => setState(() => _supplierId = v),
+                ),
+                const SizedBox(height: 12),
+              ],
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _countCtrl,
+                      keyboardType: TextInputType.number,
+                      validator: (v) =>
+                          FormValidators.positiveInt(v, fieldName: 'Jumlah'),
+                      decoration: InputDecoration(
+                        labelText: 'Jumlah *',
+                        hintText: '0',
+                        suffixText: widget.item.unit,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _priceCtrl,
+                      keyboardType: TextInputType.number,
+                      validator: (v) => FormValidators.nonNegativeInt(
+                        v,
+                        fieldName: 'Harga total',
+                        allowEmptyAsZero: true,
+                      ),
+                      decoration: const InputDecoration(
+                        labelText: 'Harga Total (Rp)',
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: DatePickerFormField(
+                      value: _dateArrived,
+                      labelText: 'Tanggal Masuk',
+                      displayText: fmt.format(_dateArrived),
+                      icon: Icons.login,
+                      validator: (_) => FormValidators.dateNotInFuture(
+                        _dateArrived,
+                        fieldName: 'Tanggal masuk',
+                      ),
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _dateArrived,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2100),
+                        );
+                        if (picked != null && mounted) {
+                          setState(() {
+                            _dateArrived = DateTime(
+                              picked.year,
+                              picked.month,
+                              picked.day,
+                              _dateArrived.hour,
+                              _dateArrived.minute,
+                            );
+                          });
+                          if (_submitted) _formKey.currentState?.validate();
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DatePickerFormField(
+                      value: _expiryDate,
+                      labelText: 'Kedaluwarsa *',
+                      displayText: _expiryDate == null
+                          ? 'Pilih tanggal'
+                          : fmt.format(_expiryDate!),
+                      isPlaceholder: _expiryDate == null,
+                      icon: Icons.calendar_month_outlined,
+                      validator: (_) => FormValidators.expiryDate(
+                        _expiryDate,
+                        dateArrived: _dateArrived,
+                      ),
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate:
+                              _expiryDate ??
+                              DateTime.now().add(const Duration(days: 365)),
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2100),
+                        );
+                        if (picked != null && mounted) {
+                          setState(() => _expiryDate = picked);
+                          if (_submitted) _formKey.currentState?.validate();
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Simpan Batch'),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
