@@ -35,6 +35,9 @@ class CategorizedSortBar<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final effectiveValue = options.any((o) => o.value == selectedCategory)
+        ? selectedCategory
+        : (options.isNotEmpty ? options.first.value : selectedCategory);
     final boxShadows = isDark
         ? null
         : [
@@ -88,7 +91,7 @@ class CategorizedSortBar<T> extends StatelessWidget {
                       Expanded(
                         child: DropdownButtonHideUnderline(
                           child: DropdownButton<T>(
-                            value: selectedCategory,
+                            value: effectiveValue,
                             isDense: true,
                             isExpanded: true,
                             icon: Icon(

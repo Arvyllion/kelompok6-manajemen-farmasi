@@ -74,6 +74,16 @@ class _SupplierPageState extends State<SupplierPage> {
     _itemSub = _itemService.watchItems().listen(_onItemsChanged);
   }
 
+  @override
+  void didUpdateWidget(covariant SupplierPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.currentUser.isManager &&
+        _sortBy == _SupplierSortBy.totalPurchase) {
+      _sortBy = _SupplierSortBy.name;
+      _ascending = true;
+    }
+  }
+
   void _onItemsChanged(List<ItemModel> items) {
     final activeIds = items.map((i) => i.id).toSet();
     final removed = _batchSubs.keys
@@ -189,11 +199,17 @@ class _SupplierPageState extends State<SupplierPage> {
           s.location.toLowerCase().contains(kw);
     }).toList();
 
+    final effectiveSortBy =
+        (!widget.currentUser.isManager &&
+            _sortBy == _SupplierSortBy.totalPurchase)
+        ? _SupplierSortBy.name
+        : _sortBy;
+
     filtered.sort((a, b) {
       final sa = statsMap[a.id] ?? const _SupplierStats();
       final sb = statsMap[b.id] ?? const _SupplierStats();
       int cmp;
-      switch (_sortBy) {
+      switch (effectiveSortBy) {
         case _SupplierSortBy.name:
           cmp = a.name.toLowerCase().compareTo(b.name.toLowerCase());
         case _SupplierSortBy.totalPurchase:
@@ -390,7 +406,7 @@ class _SupplierPageState extends State<SupplierPage> {
             ),
             const SortOption(value: _SupplierSortBy.location, label: 'Lokasi'),
           ],
-          selectedCategory: _sortBy,
+          selectedCategory: effectiveSortBy,
           ascending: _ascending,
           onCategoryChanged: (v) => setState(() => _sortBy = v),
           onDirectionChanged: (asc) => setState(() => _ascending = asc),
