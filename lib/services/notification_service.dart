@@ -4,37 +4,30 @@ import 'package:timezone/data/latest_all.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 
 class NotificationService {
-  static final FlutterLocalNotificationsPlugin _plugin =
-      FlutterLocalNotificationsPlugin();
+  static final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
 
   static int _nextId = 0;
 
-  static const AndroidNotificationDetails _vibrateDetails =
-      AndroidNotificationDetails(
-        'pharmadex_expiry_channel',
-        'Pengingat Kedaluwarsa & Stok',
-        channelDescription:
-            'Notifikasi pengingat stok obat yang hampir atau sudah kedaluwarsa',
-        importance: Importance.high,
-        priority: Priority.high,
-        enableVibration: true,
-      );
+  static const AndroidNotificationDetails _vibrateDetails = AndroidNotificationDetails(
+    'pharmadex_expiry_channel',
+    'Pengingat Kedaluwarsa & Stok',
+    channelDescription: 'Notifikasi pengingat stok obat yang hampir atau sudah kedaluwarsa',
+    importance: Importance.high,
+    priority: Priority.high,
+    enableVibration: true,
+  );
 
-  static const AndroidNotificationDetails _silentVibrationDetails =
-      AndroidNotificationDetails(
-        'pharmadex_expiry_silent_channel',
-        'Pengingat Kedaluwarsa (Tanpa Getar)',
-        channelDescription:
-            'Notifikasi pengingat stok obat tanpa getaran',
-        importance: Importance.high,
-        priority: Priority.high,
-        enableVibration: false,
-      );
+  static const AndroidNotificationDetails _silentVibrationDetails = AndroidNotificationDetails(
+    'pharmadex_expiry_silent_channel',
+    'Pengingat Kedaluwarsa (Tanpa Getar)',
+    channelDescription: 'Notifikasi pengingat stok obat tanpa getaran',
+    importance: Importance.high,
+    priority: Priority.high,
+    enableVibration: false,
+  );
 
   static NotificationDetails _details({required bool enableVibration}) =>
-      NotificationDetails(
-        android: enableVibration ? _vibrateDetails : _silentVibrationDetails,
-      );
+      NotificationDetails(android: enableVibration ? _vibrateDetails : _silentVibrationDetails);
 
   static Future<void> init() async {
     tz.initializeTimeZones();
@@ -51,19 +44,10 @@ class NotificationService {
   }
 
   static Future<void> requestPermission() async {
-    await _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >()
-        ?.requestNotificationsPermission();
+    await _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
   }
 
-  static Future<void> show({
-    required String title,
-    required String body,
-    String? payload,
-    bool enableVibration = true,
-  }) async {
+  static Future<void> show({required String title, required String body, String? payload, bool enableVibration = true}) async {
     await _plugin.show(
       id: _nextId++,
       title: title,
@@ -83,14 +67,7 @@ class NotificationService {
     bool enableVibration = true,
   }) async {
     final now = tz.TZDateTime.now(tz.local);
-    var scheduledDate = tz.TZDateTime(
-      tz.local,
-      now.year,
-      now.month,
-      now.day,
-      hour,
-      minute,
-    );
+    var scheduledDate = tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
 
     if (!scheduledDate.isAfter(now)) {
       scheduledDate = scheduledDate.add(const Duration(days: 1));
@@ -104,16 +81,13 @@ class NotificationService {
       body: body,
       scheduledDate: scheduledDate,
       notificationDetails: _details(enableVibration: enableVibration),
-      androidScheduleMode: exact
-          ? AndroidScheduleMode.exactAllowWhileIdle
-          : AndroidScheduleMode.inexactAllowWhileIdle,
+      androidScheduleMode: exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
       payload: payload,
     );
 
     return exact;
   }
 
-  /// Menghitung waktu pengingat berikutnya berdasarkan interval menit dari pukul 00:00.
   static DateTime nextIntervalOccurrence(int intervalMinutes, {DateTime? from}) {
     final safeInterval = intervalMinutes <= 0 ? 60 : intervalMinutes;
     final now = from ?? DateTime.now();
@@ -128,14 +102,10 @@ class NotificationService {
   }
 
   static Future<bool> _ensureExactAlarmPermission() async {
-    final android = _plugin
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >();
+    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
     if (android == null) return false;
 
-    final alreadyAllowed =
-        await android.canScheduleExactNotifications() ?? false;
+    final alreadyAllowed = await android.canScheduleExactNotifications() ?? false;
     if (alreadyAllowed) return true;
 
     return await android.requestExactAlarmsPermission() ?? false;

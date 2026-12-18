@@ -15,7 +15,6 @@ import 'package:pharmadex/widgets/design_components.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:syncfusion_flutter_xlsio/xlsio.dart' as xlsio;
 
-/// Jenis laporan pada halaman Laporan (stacked index).
 enum ReportSection {
   mutation('Mutasi Stok', 'Laporan Mutasi Stok'),
   quality('Kualitas Obat', 'Laporan Kualitas Obat & Pemasok'),
@@ -26,7 +25,6 @@ enum ReportSection {
   final String fullTitle;
 }
 
-/// Baris agregat Laporan Mutasi Stok per obat dalam periode tertentu.
 class StockMutationRow {
   const StockMutationRow({
     required this.itemId,
@@ -53,7 +51,6 @@ class StockMutationRow {
   int get netChange => incomingCount - outgoingCount - expiryCount;
 }
 
-/// Baris agregat kualitas batch per pemasok dibandingkan rata-rata seluruh pemasok.
 class SupplierQualityRow {
   const SupplierQualityRow({
     required this.supplierId,
@@ -82,7 +79,6 @@ class SupplierQualityRow {
   }
 }
 
-/// Baris agregat kualitas stok per obat (batas hampir expired = 3 bulan).
 class ItemQualityRow {
   const ItemQualityRow({
     required this.itemId,
@@ -109,7 +105,6 @@ class ItemQualityRow {
   int get totalUnits => safeUnits + nearExpiryUnits + expiredUnits;
 }
 
-/// Baris agregat Laba / Rugi Kedaluwarsa per obat.
 class ExpiryProfitLossRow {
   const ExpiryProfitLossRow({
     required this.itemId,
@@ -133,14 +128,11 @@ class ExpiryProfitLossRow {
   final int expiredUnits;
   final int atRiskUnits;
 
-  int get protectedValue =>
-      (totalPurchaseValue - expiredLossValue).clamp(0, totalPurchaseValue);
+  int get protectedValue => (totalPurchaseValue - expiredLossValue).clamp(0, totalPurchaseValue);
 
-  double get lossRatioPercent =>
-      totalPurchaseValue <= 0 ? 0 : (expiredLossValue / totalPurchaseValue) * 100;
+  double get lossRatioPercent => totalPurchaseValue <= 0 ? 0 : (expiredLossValue / totalPurchaseValue) * 100;
 }
 
-/// Baris agregat ringkasan pemasok untuk ekspor dari halaman Pemasok.
 class SupplierExportRow {
   const SupplierExportRow({
     required this.name,
@@ -161,7 +153,6 @@ class SupplierExportRow {
   final DateTime? lastOrderDate;
 }
 
-/// Kumpulan seluruh data agregat laporan dalam satu periode.
 class AggregatedReportData {
   const AggregatedReportData({
     required this.from,
@@ -184,21 +175,15 @@ class AggregatedReportData {
   int get totalIncoming => mutations.fold(0, (s, r) => s + r.incomingCount);
   int get totalOutgoing => mutations.fold(0, (s, r) => s + r.outgoingCount);
   int get totalExpiryOut => mutations.fold(0, (s, r) => s + r.expiryCount);
-  int get totalModifications =>
-      mutations.fold(0, (s, r) => s + r.modificationCount);
+  int get totalModifications => mutations.fold(0, (s, r) => s + r.modificationCount);
 
-  int get totalInvestment =>
-      profitLossRows.fold(0, (s, r) => s + r.totalPurchaseValue);
+  int get totalInvestment => profitLossRows.fold(0, (s, r) => s + r.totalPurchaseValue);
   int get totalSafeValue => profitLossRows.fold(0, (s, r) => s + r.safeValue);
-  int get totalAtRiskValue =>
-      profitLossRows.fold(0, (s, r) => s + r.atRiskValue);
-  int get totalExpiredLoss =>
-      profitLossRows.fold(0, (s, r) => s + r.expiredLossValue);
-  double get overallLossRatioPercent =>
-      totalInvestment <= 0 ? 0 : (totalExpiredLoss / totalInvestment) * 100;
+  int get totalAtRiskValue => profitLossRows.fold(0, (s, r) => s + r.atRiskValue);
+  int get totalExpiredLoss => profitLossRows.fold(0, (s, r) => s + r.expiredLossValue);
+  double get overallLossRatioPercent => totalInvestment <= 0 ? 0 : (totalExpiredLoss / totalInvestment) * 100;
 }
 
-/// Representasi generik satu tabel agregat untuk ekspor PDF & Excel.
 class ReportTableSpec {
   const ReportTableSpec({
     required this.sheetName,
@@ -222,7 +207,6 @@ class ReportTableSpec {
 class ReportExportService {
   const ReportExportService._();
 
-  /// Menghitung seluruh tabel agregat laporan secara deterministik & murni (unit-testable).
   static AggregatedReportData aggregate({
     required DateTime from,
     required DateTime to,
@@ -236,7 +220,6 @@ class ReportExportService {
     final itemMap = {for (final i in items) i.id: i};
     final supplierMap = {for (final s in suppliers) s.id: s.name};
 
-    // ── 1. Agregat Mutasi Stok per Item ──────────────────────────────────
     final Map<String, _MutationAcc> mutAcc = {};
     for (final h in flows) {
       final f = h.flow;
@@ -275,10 +258,8 @@ class ReportExportService {
         transactionCount: e.value.txCount,
         sourcesSummary: sources.isEmpty ? '-' : sources.join(', '),
       );
-    }).toList()
-      ..sort((a, b) => b.transactionCount.compareTo(a.transactionCount));
+    }).toList()..sort((a, b) => b.transactionCount.compareTo(a.transactionCount));
 
-    // ── 2. Agregat Kualitas Batch Pemasok (Shelf Life vs Rata-rata Semua) ─
     final Map<String, List<BatchModel>> batchesBySupplier = {};
     int totalShelfDays = 0;
     int totalBatchesForAvg = 0;
@@ -293,16 +274,12 @@ class ReportExportService {
       }
     }
 
-    final overallAvgDays =
-        totalBatchesForAvg == 0 ? 0.0 : totalShelfDays / totalBatchesForAvg;
+    final overallAvgDays = totalBatchesForAvg == 0 ? 0.0 : totalShelfDays / totalBatchesForAvg;
 
     final supplierQualities = <SupplierQualityRow>[];
     for (final entry in batchesBySupplier.entries) {
       final list = entry.value;
-      final sumDays = list.fold<int>(
-        0,
-        (s, b) => s + ExpiryHelper.shelfLifeDays(b),
-      );
+      final sumDays = list.fold<int>(0, (s, b) => s + ExpiryHelper.shelfLifeDays(b));
       final avgDays = list.isEmpty ? 0.0 : sumDays / list.length;
       int safe = 0, near = 0, exp = 0;
       for (final b in list) {
@@ -315,9 +292,7 @@ class ReportExportService {
             exp++;
         }
       }
-      final supName = entry.key == '_none'
-          ? 'Tanpa Pemasok'
-          : (supplierMap[entry.key] ?? entry.key);
+      final supName = entry.key == '_none' ? 'Tanpa Pemasok' : (supplierMap[entry.key] ?? entry.key);
       supplierQualities.add(
         SupplierQualityRow(
           supplierId: entry.key,
@@ -331,11 +306,8 @@ class ReportExportService {
         ),
       );
     }
-    supplierQualities.sort(
-      (a, b) => b.avgShelfLifeDays.compareTo(a.avgShelfLifeDays),
-    );
+    supplierQualities.sort((a, b) => b.avgShelfLifeDays.compareTo(a.avgShelfLifeDays));
 
-    // ── 3. Agregat Kualitas & Laba/Rugi Kedaluwarsa per Item ─────────────
     final itemQualities = <ItemQualityRow>[];
     final profitLossRows = <ExpiryProfitLossRow>[];
 
@@ -367,8 +339,7 @@ class ReportExportService {
         }
       }
 
-      final avgShelf =
-          allBatches.isEmpty ? 0.0 : shelfSum / allBatches.length;
+      final avgShelf = allBatches.isEmpty ? 0.0 : shelfSum / allBatches.length;
       final itemStatus = expUnits > 0
           ? ExpiryStatus.expired
           : nearUnits > 0
@@ -404,9 +375,7 @@ class ReportExportService {
       );
     }
 
-    profitLossRows.sort(
-      (a, b) => b.expiredLossValue.compareTo(a.expiredLossValue),
-    );
+    profitLossRows.sort((a, b) => b.expiredLossValue.compareTo(a.expiredLossValue));
 
     return AggregatedReportData(
       from: from,
@@ -419,11 +388,7 @@ class ReportExportService {
     );
   }
 
-  /// Membangun spesifikasi tabel agregat untuk satu atau semua bagian laporan.
-  static List<ReportTableSpec> buildTableSpecs(
-    AggregatedReportData data, {
-    ReportSection? onlySection,
-  }) {
+  static List<ReportTableSpec> buildTableSpecs(AggregatedReportData data, {ReportSection? onlySection}) {
     final fmt = DateFormat('dd MMM yyyy');
     final period = '${fmt.format(data.from)} - ${fmt.format(data.to)}';
     final specs = <ReportTableSpec>[];
@@ -440,17 +405,7 @@ class ReportExportService {
             ('Total Kedaluwarsa', '-${formatNumber(data.totalExpiryOut)}'),
             ('Koreksi Manajer', formatNumber(data.totalModifications)),
           ],
-          headers: const [
-            'No',
-            'Nama Obat',
-            'Satuan',
-            'Masuk',
-            'Keluar',
-            'Rusak/Exp',
-            'Modifikasi',
-            'Selisih',
-            'Sumber / Pihak Terkait',
-          ],
+          headers: const ['No', 'Nama Obat', 'Satuan', 'Masuk', 'Keluar', 'Rusak/Exp', 'Modifikasi', 'Selisih', 'Sumber / Pihak Terkait'],
           rows: data.mutations.asMap().entries.map((e) {
             final r = e.value;
             return [
@@ -485,8 +440,7 @@ class ReportExportService {
         ReportTableSpec(
           sheetName: 'Kualitas Pemasok',
           title: 'Laporan Kualitas Batch Pemasok',
-          subtitle:
-              'Rata-rata masa simpan semua pemasok: ${data.overallAvgShelfLifeDays.round()} hari (batas Hampir Expired: 3 bulan)',
+          subtitle: 'Rata-rata masa simpan semua pemasok: ${data.overallAvgShelfLifeDays.round()} hari (batas Hampir Expired: 3 bulan)',
           kpis: [
             ('Rata-rata Umum', '${data.overallAvgShelfLifeDays.round()} hari'),
             ('Jumlah Pemasok', '${data.supplierQualities.length}'),
@@ -526,17 +480,7 @@ class ReportExportService {
           sheetName: 'Kualitas Obat',
           title: 'Laporan Kualitas Stok per Obat',
           subtitle: 'Batas Hampir Expired: 3 bulan sebelum tanggal kedaluwarsa',
-          headers: const [
-            'No',
-            'Nama Obat',
-            'Batch Aktif',
-            'Aman',
-            'Hampir Exp (<=3 bln)',
-            'Expired',
-            'Total Stok',
-            'Rata2 Masa Simpan',
-            'Status',
-          ],
+          headers: const ['No', 'Nama Obat', 'Batch Aktif', 'Aman', 'Hampir Exp (<=3 bln)', 'Expired', 'Total Stok', 'Rata2 Masa Simpan', 'Status'],
           rows: data.itemQualities.asMap().entries.map((e) {
             final r = e.value;
             final status = switch (r.status) {
@@ -565,27 +509,14 @@ class ReportExportService {
         ReportTableSpec(
           sheetName: 'Rugi Kedaluwarsa',
           title: 'Laporan Laba / Rugi Kedaluwarsa',
-          subtitle:
-              'Periode: $period (batas risiko Hampir Expired: 3 bulan sebelum kedaluwarsa)',
+          subtitle: 'Periode: $period (batas risiko Hampir Expired: 3 bulan sebelum kedaluwarsa)',
           kpis: [
             ('Total Modal Stok', formatRupiah(data.totalInvestment)),
             ('Nilai Aman', formatRupiah(data.totalSafeValue)),
             ('Risiko <=3 Bln', formatRupiah(data.totalAtRiskValue)),
-            (
-              'Kerugian Expired',
-              '${formatRupiah(data.totalExpiredLoss)} (${data.overallLossRatioPercent.toStringAsFixed(1)}%)',
-            ),
+            ('Kerugian Expired', '${formatRupiah(data.totalExpiredLoss)} (${data.overallLossRatioPercent.toStringAsFixed(1)}%)'),
           ],
-          headers: const [
-            'No',
-            'Nama Obat',
-            'Total Modal (Rp)',
-            'Nilai Aman (Rp)',
-            'Risiko <=3 Bln (Rp)',
-            'Kerugian Exp (Rp)',
-            'Unit Exp',
-            '% Rugi',
-          ],
+          headers: const ['No', 'Nama Obat', 'Total Modal (Rp)', 'Nilai Aman (Rp)', 'Risiko <=3 Bln (Rp)', 'Kerugian Exp (Rp)', 'Unit Exp', '% Rugi'],
           rows: data.profitLossRows.asMap().entries.map((e) {
             final r = e.value;
             return [
@@ -616,7 +547,6 @@ class ReportExportService {
     return specs;
   }
 
-  /// Membangun spesifikasi tabel agregat Pemasok (untuk ekspor dari halaman Pemasok).
   static ReportTableSpec buildSupplierTableSpec(List<SupplierExportRow> rows) {
     final totalPurchase = rows.fold<int>(0, (s, r) => s + r.totalPurchaseValue);
     final totalBatches = rows.fold<int>(0, (s, r) => s + r.batchCount);
@@ -626,21 +556,8 @@ class ReportExportService {
       sheetName: 'Ringkasan Pemasok',
       title: 'Laporan Agregat Pemasok (PBF)',
       subtitle: 'Dicetak pada ${DateFormat('dd MMM yyyy HH:mm').format(DateTime.now())}',
-      kpis: [
-        ('Total Pemasok', '${rows.length}'),
-        ('Total Batch Dipasok', '$totalBatches'),
-        ('Total Pembelian', formatRupiah(totalPurchase)),
-      ],
-      headers: const [
-        'No',
-        'Nama Pemasok',
-        'Jenis',
-        'Lokasi',
-        'Jml Batch',
-        'Rata2 Masa Simpan',
-        'Terakhir Pesan',
-        'Total Pembelian',
-      ],
+      kpis: [('Total Pemasok', '${rows.length}'), ('Total Batch Dipasok', '$totalBatches'), ('Total Pembelian', formatRupiah(totalPurchase))],
+      headers: const ['No', 'Nama Pemasok', 'Jenis', 'Lokasi', 'Jml Batch', 'Rata2 Masa Simpan', 'Terakhir Pesan', 'Total Pembelian'],
       rows: rows.asMap().entries.map((e) {
         final r = e.value;
         return [
@@ -654,20 +571,10 @@ class ReportExportService {
           formatRupiah(r.totalPurchaseValue),
         ];
       }).toList(),
-      summaryRow: [
-        '',
-        'TOTAL (${rows.length} Pemasok)',
-        '-',
-        '-',
-        '$totalBatches',
-        '-',
-        '-',
-        formatRupiah(totalPurchase),
-      ],
+      summaryRow: ['', 'TOTAL (${rows.length} Pemasok)', '-', '-', '$totalBatches', '-', '-', formatRupiah(totalPurchase)],
     );
   }
 
-  /// Menghasilkan bytes dokumen PDF (A4 Landscape, tabel agregat rapi).
   static Future<Uint8List> buildPdfBytes(List<ReportTableSpec> tables) async {
     final doc = pw.Document(title: 'Laporan Pharmadex', author: 'Pharmadex');
     final generatedAt = DateFormat('dd MMM yyyy, HH:mm').format(DateTime.now());
@@ -679,10 +586,7 @@ class ReportExportService {
     const mutedSlate = PdfColor.fromInt(0xFF64748B);
 
     for (final spec in tables) {
-      final tableRows = <List<String>>[
-        ...spec.rows,
-        if (spec.summaryRow != null) spec.summaryRow!,
-      ];
+      final tableRows = <List<String>>[...spec.rows, if (spec.summaryRow != null) spec.summaryRow!];
 
       doc.addPage(
         pw.MultiPage(
@@ -691,9 +595,7 @@ class ReportExportService {
           header: (ctx) => pw.Container(
             padding: const pw.EdgeInsets.only(bottom: 10),
             decoration: const pw.BoxDecoration(
-              border: pw.Border(
-                bottom: pw.BorderSide(color: brandBlue, width: 1.5),
-              ),
+              border: pw.Border(bottom: pw.BorderSide(color: brandBlue, width: 1.5)),
             ),
             child: pw.Row(
               mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -704,43 +606,23 @@ class ReportExportService {
                   children: [
                     pw.Text(
                       'PHARMADEX',
-                      style: pw.TextStyle(
-                        fontSize: 10,
-                        fontWeight: pw.FontWeight.bold,
-                        color: brandBlue,
-                      ),
+                      style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold, color: brandBlue),
                     ),
                     pw.Text(
                       spec.title,
-                      style: pw.TextStyle(
-                        fontSize: 16,
-                        fontWeight: pw.FontWeight.bold,
-                        color: darkSlate,
-                      ),
+                      style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold, color: darkSlate),
                     ),
-                    pw.Text(
-                      spec.subtitle,
-                      style: const pw.TextStyle(
-                        fontSize: 9,
-                        color: mutedSlate,
-                      ),
-                    ),
+                    pw.Text(spec.subtitle, style: const pw.TextStyle(fontSize: 9, color: mutedSlate)),
                   ],
                 ),
-                pw.Text(
-                  'Dicetak: $generatedAt',
-                  style: const pw.TextStyle(fontSize: 8.5, color: mutedSlate),
-                ),
+                pw.Text('Dicetak: $generatedAt', style: const pw.TextStyle(fontSize: 8.5, color: mutedSlate)),
               ],
             ),
           ),
           footer: (ctx) => pw.Container(
             alignment: pw.Alignment.centerRight,
             margin: const pw.EdgeInsets.only(top: 8),
-            child: pw.Text(
-              'Halaman ${ctx.pageNumber} dari ${ctx.pagesCount}',
-              style: const pw.TextStyle(fontSize: 8.5, color: mutedSlate),
-            ),
+            child: pw.Text('Halaman ${ctx.pageNumber} dari ${ctx.pagesCount}', style: const pw.TextStyle(fontSize: 8.5, color: mutedSlate)),
           ),
           build: (ctx) => [
             if (spec.kpis.isNotEmpty) ...[
@@ -750,10 +632,7 @@ class ReportExportService {
                   return pw.Expanded(
                     child: pw.Container(
                       margin: const pw.EdgeInsets.only(right: 8),
-                      padding: const pw.EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
+                      padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       decoration: pw.BoxDecoration(
                         color: softBlue,
                         borderRadius: pw.BorderRadius.circular(6),
@@ -762,21 +641,11 @@ class ReportExportService {
                       child: pw.Column(
                         crossAxisAlignment: pw.CrossAxisAlignment.start,
                         children: [
-                          pw.Text(
-                            kpi.$1,
-                            style: const pw.TextStyle(
-                              fontSize: 8,
-                              color: mutedSlate,
-                            ),
-                          ),
+                          pw.Text(kpi.$1, style: const pw.TextStyle(fontSize: 8, color: mutedSlate)),
                           pw.SizedBox(height: 2),
                           pw.Text(
                             kpi.$2,
-                            style: pw.TextStyle(
-                              fontSize: 11,
-                              fontWeight: pw.FontWeight.bold,
-                              color: darkSlate,
-                            ),
+                            style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold, color: darkSlate),
                           ),
                         ],
                       ),
@@ -790,28 +659,18 @@ class ReportExportService {
               pw.Container(
                 padding: const pw.EdgeInsets.all(20),
                 alignment: pw.Alignment.center,
-                child: pw.Text(
-                  'Belum ada data untuk ditampilkan pada periode ini.',
-                  style: const pw.TextStyle(fontSize: 10, color: mutedSlate),
-                ),
+                child: pw.Text('Belum ada data untuk ditampilkan pada periode ini.', style: const pw.TextStyle(fontSize: 10, color: mutedSlate)),
               )
             else
               pw.TableHelper.fromTextArray(
                 headers: spec.headers,
                 data: tableRows,
                 border: pw.TableBorder.all(color: borderGray, width: 0.5),
-                headerStyle: pw.TextStyle(
-                  fontSize: 9,
-                  fontWeight: pw.FontWeight.bold,
-                  color: PdfColors.white,
-                ),
+                headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
                 headerDecoration: const pw.BoxDecoration(color: brandBlue),
                 cellStyle: const pw.TextStyle(fontSize: 8.5, color: darkSlate),
                 oddRowDecoration: const pw.BoxDecoration(color: zebra),
-                cellPadding: const pw.EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 5,
-                ),
+                cellPadding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
               ),
           ],
         ),
@@ -821,21 +680,15 @@ class ReportExportService {
     return doc.save();
   }
 
-  /// Menghasilkan bytes workbook Excel (.xlsx) dengan 1 sheet per [ReportTableSpec].
   static Uint8List buildExcelBytes(List<ReportTableSpec> tables) {
     final workbook = xlsio.Workbook();
     final usedNames = <String>{};
 
     for (int tIdx = 0; tIdx < tables.length; tIdx++) {
       final spec = tables[tIdx];
-      final sheet = tIdx == 0
-          ? workbook.worksheets[0]
-          : workbook.worksheets.add();
+      final sheet = tIdx == 0 ? workbook.worksheets[0] : workbook.worksheets.add();
 
-      // Nama sheet Excel maksimal 31 karakter & unik
-      var safeName = spec.sheetName
-          .replaceAll(RegExp(r'[:\\/?*\[\]]'), ' ')
-          .trim();
+      var safeName = spec.sheetName.replaceAll(RegExp(r'[:\\/?*\[\]]'), ' ').trim();
       if (safeName.length > 31) safeName = safeName.substring(0, 31);
       if (usedNames.contains(safeName)) {
         safeName = '${safeName.substring(0, safeName.length.clamp(0, 28))}_$tIdx';
@@ -843,7 +696,6 @@ class ReportExportService {
       usedNames.add(safeName);
       sheet.name = safeName;
 
-      // Judul & Subjudul
       final titleCell = sheet.getRangeByIndex(1, 1);
       titleCell.setText('PHARMADEX - ${spec.title}');
       titleCell.cellStyle.bold = true;
@@ -857,7 +709,6 @@ class ReportExportService {
 
       int currentRow = 4;
 
-      // KPI ringkas (jika ada)
       if (spec.kpis.isNotEmpty) {
         for (int k = 0; k < spec.kpis.length; k++) {
           final labelCell = sheet.getRangeByIndex(currentRow, k * 2 + 1);
@@ -872,7 +723,6 @@ class ReportExportService {
         currentRow += 2;
       }
 
-      // Header tabel
       for (int c = 0; c < spec.headers.length; c++) {
         final cell = sheet.getRangeByIndex(currentRow, c + 1);
         cell.setText(spec.headers[c]);
@@ -883,7 +733,6 @@ class ReportExportService {
       }
       currentRow++;
 
-      // Baris data
       for (int r = 0; r < spec.rows.length; r++) {
         final row = spec.rows[r];
         for (int c = 0; c < row.length; c++) {
@@ -896,7 +745,6 @@ class ReportExportService {
         currentRow++;
       }
 
-      // Baris total/summary
       if (spec.summaryRow != null) {
         for (int c = 0; c < spec.summaryRow!.length; c++) {
           final cell = sheet.getRangeByIndex(currentRow, c + 1);
@@ -916,24 +764,14 @@ class ReportExportService {
     return bytes;
   }
 
-  /// Menulis file PDF atau Excel (.xlsx) ke direktori sementara dan membuka sheet berbagi/simpan.
-  static Future<File> exportAndShare({
-    required List<ReportTableSpec> tables,
-    required String format, // 'PDF' atau 'Excel'
-    required String fileBaseName,
-  }) async {
+  static Future<File> exportAndShare({required List<ReportTableSpec> tables, required String format, required String fileBaseName}) async {
     final isExcel = format.toLowerCase() == 'excel';
     final bytes = isExcel ? buildExcelBytes(tables) : await buildPdfBytes(tables);
     final ext = isExcel ? 'xlsx' : 'pdf';
-    final mime = isExcel
-        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        : 'application/pdf';
+    final mime = isExcel ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/pdf';
 
     final stamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
-    final cleanBase = fileBaseName
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
-        .replaceAll(RegExp(r'^_|_$'), '');
+    final cleanBase = fileBaseName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_').replaceAll(RegExp(r'^_|_$'), '');
     final fileName = '${cleanBase}_$stamp.$ext';
 
     final dir = await getTemporaryDirectory();

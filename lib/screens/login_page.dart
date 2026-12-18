@@ -22,9 +22,7 @@ class _LoginPageState extends State<LoginPage> {
     setState(() => _isLoading = false);
 
     if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Login gagal atau dibatalkan')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Login gagal atau dibatalkan')));
     }
   }
 
@@ -50,30 +48,19 @@ class _LoginPageState extends State<LoginPage> {
                     decoration: BoxDecoration(
                       color: colorScheme.primary,
                       borderRadius: BorderRadius.circular(26),
-                      boxShadow: [
-                        BoxShadow(
-                          color: colorScheme.primary.withValues(alpha: 0.22),
-                          blurRadius: 18,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
+                      boxShadow: [BoxShadow(color: colorScheme.primary.withValues(alpha: 0.22), blurRadius: 18, offset: const Offset(0, 8))],
                     ),
                     child: Image.asset('assets/images/logo.png'),
                   ),
                   const SizedBox(height: 20),
                   Text(
                     'Pharmadex',
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.primary,
-                    ),
+                    style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold, color: colorScheme.primary),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     'Sistem Manajemen Stok Obat Apotek',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                    style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 40),
@@ -83,17 +70,9 @@ class _LoginPageState extends State<LoginPage> {
                     child: FilledButton.icon(
                       onPressed: _isLoading ? null : _handleGoogleLogin,
                       icon: _isLoading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
+                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                           : const Icon(Icons.login),
-                      label: Text(
-                        _isLoading
-                            ? 'Sedang masuk...'
-                            : 'Masuk dengan Google',
-                      ),
+                      label: Text(_isLoading ? 'Sedang masuk...' : 'Masuk dengan Google'),
                     ),
                   ),
                 ],

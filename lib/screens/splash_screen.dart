@@ -4,11 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:pharmadex/navigation/auth_wrapper.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({
-    super.key,
-    this.delay = const Duration(seconds: 2),
-    this.autoNavigate = true,
-  });
+  const SplashScreen({super.key, this.delay = const Duration(seconds: 2), this.autoNavigate = true});
 
   final Duration delay;
   final bool autoNavigate;
@@ -17,18 +13,14 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
+class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
   late final AnimationController _dotsController;
   Timer? _navigationTimer;
 
   @override
   void initState() {
     super.initState();
-    _dotsController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    )..repeat();
+    _dotsController = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat();
     if (widget.autoNavigate) {
       _navigationTimer = Timer(widget.delay, _navigateNext);
     }
@@ -44,10 +36,7 @@ class _SplashScreenState extends State<SplashScreen>
   void _navigateNext() {
     if (!mounted) return;
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const AuthWrapper()),
-    );
+    Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const AuthWrapper()));
   }
 
   @override
@@ -71,31 +60,17 @@ class _SplashScreenState extends State<SplashScreen>
                     decoration: BoxDecoration(
                       color: colorScheme.primary,
                       borderRadius: BorderRadius.circular(28),
-                      boxShadow: [
-                        BoxShadow(
-                          color: colorScheme.primary.withValues(alpha: 0.25),
-                          blurRadius: 20,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
+                      boxShadow: [BoxShadow(color: colorScheme.primary.withValues(alpha: 0.25), blurRadius: 20, offset: const Offset(0, 8))],
                     ),
                     child: Image.asset('assets/images/logo.png'),
                   ),
                   const SizedBox(height: 20),
                   Text(
                     'Pharmadex',
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.primary,
-                    ),
+                    style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold, color: colorScheme.primary),
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    'Manajemen Stok Obat Apotek',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                  Text('Manajemen Stok Obat Apotek', style: theme.textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
                 ],
               ),
             ),
@@ -117,9 +92,7 @@ class _SplashScreenState extends State<SplashScreen>
                         height: isActive ? 10 : 8,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: isActive
-                              ? colorScheme.primary
-                              : colorScheme.primary.withValues(alpha: 0.3),
+                          color: isActive ? colorScheme.primary : colorScheme.primary.withValues(alpha: 0.3),
                         ),
                       );
                     }),

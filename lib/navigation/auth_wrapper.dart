@@ -61,8 +61,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
         return StreamBuilder<UserModel?>(
           stream: _userService.watchUser(firebaseUser.uid),
           builder: (context, userSnapshot) {
-            if (userSnapshot.connectionState == ConnectionState.waiting &&
-                !userSnapshot.hasData) {
+            if (userSnapshot.connectionState == ConnectionState.waiting && !userSnapshot.hasData) {
               return const SplashScreen(autoNavigate: false);
             }
 
@@ -78,12 +77,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
 
             _syncPreferences(currentUser);
 
-            return currentUser.isGuest
-                ? const GuestPage()
-                : MainNavigation(
-                    currentUser: currentUser,
-                    photoUrl: firebaseUser.photoURL,
-                  );
+            return currentUser.isGuest ? const GuestPage() : MainNavigation(currentUser: currentUser, photoUrl: firebaseUser.photoURL);
           },
         );
       },

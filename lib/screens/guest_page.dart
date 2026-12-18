@@ -19,36 +19,19 @@ class GuestPage extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  Icons.lock_person_outlined,
-                  size: 72,
-                  color: colorScheme.onSurfaceVariant,
-                ),
+                Icon(Icons.lock_person_outlined, size: 72, color: colorScheme.onSurfaceVariant),
                 const SizedBox(height: 20),
-                Text(
-                  'Akses Terbatas',
-                  style: Theme.of(context)
-                      .textTheme
-                      .headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.bold),
-                ),
+                Text('Akses Terbatas', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 12),
                 Text(
                   'Anda saat ini masuk sebagai Tamu (Guest).\n'
                   'Jika Anda adalah karyawan apotek, silakan hubungi '
                   'pihak berwenang untuk mendapatkan akses.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: colorScheme.onSurfaceVariant,
-                    height: 1.5,
-                  ),
+                  style: TextStyle(color: colorScheme.onSurfaceVariant, height: 1.5),
                 ),
                 const SizedBox(height: 32),
-                OutlinedButton.icon(
-                  onPressed: _auth.logout,
-                  icon: const Icon(Icons.logout),
-                  label: const Text('Keluar dari Akun'),
-                ),
+                OutlinedButton.icon(onPressed: _auth.logout, icon: const Icon(Icons.logout), label: const Text('Keluar dari Akun')),
               ],
             ),
           ),

@@ -15,10 +15,6 @@ import 'package:pharmadex/theme/app_colors.dart';
 import 'package:pharmadex/utils/form_validators.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 
-/// Halaman Scan Barcode & QR – terinspirasi langsung dari frame "9. SCAN BARCODE"
-/// di Best Design Figma.
-/// Mendeteksi produk otomatis dari barcode/QR, dan pengguna selalu dapat
-/// mengubah/memilih nama obat bila deteksi kurang tepat atau obat belum terdaftar.
 class BarcodeScannerPage extends StatefulWidget {
   const BarcodeScannerPage({
     super.key,
@@ -37,21 +33,17 @@ class BarcodeScannerPage extends StatefulWidget {
   final StockService? stockService;
   final BpomService? bpomService;
 
-  /// Nonaktifkan kamera hanya untuk widget test / environment tanpa kamera.
   final bool enableCamera;
 
-  /// Kode awal opsional untuk mensimulasikan hasil pindai (berguna untuk pengujian).
   final String? initialScannedCode;
 
   @override
   State<BarcodeScannerPage> createState() => _BarcodeScannerPageState();
 }
 
-class _BarcodeScannerPageState extends State<BarcodeScannerPage>
-    with SingleTickerProviderStateMixin {
+class _BarcodeScannerPageState extends State<BarcodeScannerPage> with SingleTickerProviderStateMixin {
   late final ItemService _itemService = widget.itemService ?? ItemService();
-  late final SupplierService _supplierService =
-      widget.supplierService ?? SupplierService();
+  late final SupplierService _supplierService = widget.supplierService ?? SupplierService();
   late final StockService _stockService = widget.stockService ?? StockService();
   late final BpomService _bpomService = widget.bpomService ?? BpomService();
 
@@ -88,21 +80,15 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
   String? _supplierId;
   bool _saving = false;
 
-  String get _canonicalBarcode =>
-      _parsedBpom?.canonicalBarcode ?? _scannedCode.trim();
+  String get _canonicalBarcode => _parsedBpom?.canonicalBarcode ?? _scannedCode.trim();
 
   @override
   void initState() {
     super.initState();
-    _laserController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1800),
-    )..repeat(reverse: true);
+    _laserController = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800))..repeat(reverse: true);
 
     if (widget.enableCamera) {
-      _scannerController = MobileScannerController(
-        detectionSpeed: DetectionSpeed.noDuplicates,
-      );
+      _scannerController = MobileScannerController(detectionSpeed: DetectionSpeed.noDuplicates);
     }
 
     _itemsSub = _itemService.watchItems().listen((items) {
@@ -120,14 +106,10 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
       setState(() => _suppliers = suppliers);
     });
 
-    if (widget.initialScannedCode != null &&
-        widget.initialScannedCode!.trim().isNotEmpty) {
+    if (widget.initialScannedCode != null && widget.initialScannedCode!.trim().isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          _applyDetectedCode(
-            widget.initialScannedCode!.trim(),
-            updateText: true,
-          );
+          _applyDetectedCode(widget.initialScannedCode!.trim(), updateText: true);
         }
       });
     }
@@ -155,8 +137,6 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
     _applyDetectedCode(raw, updateText: true);
   }
 
-  /// Cocokkan kode barcode/QR (termasuk barcode 2D BPOM RI) dengan Firestore,
-  /// lalu jika berupa NIE BPOM RI ambil nama & kemasan resmi dari CekBPOM RI.
   void _applyDetectedCode(String raw, {required bool updateText}) {
     final parsed = BpomBarcodeParser.parse(raw);
     final normalizedRaw = raw.toLowerCase();
@@ -164,30 +144,21 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
     final normalizedCanonical = canonical.toLowerCase();
     ItemModel? found;
 
-    // 1. Cocok tepat pada barcode (raw maupun NIE kanonik) atau ID dokumen
     for (final item in _items) {
       final itemBarcode = item.barcode.trim().toLowerCase();
-      if ((itemBarcode.isNotEmpty &&
-              (itemBarcode == normalizedRaw ||
-                  itemBarcode == normalizedCanonical)) ||
+      if ((itemBarcode.isNotEmpty && (itemBarcode == normalizedRaw || itemBarcode == normalizedCanonical)) ||
           item.id.toLowerCase() == normalizedRaw) {
         found = item;
         break;
       }
     }
 
-    // 2. Cocok berdasarkan nama obat (untuk QR berisi nama produk atau prefiks sebelum AI (90))
     if (found == null) {
-      final nameCandidate = parsed.isBpom
-          ? parsed.prefixName?.trim().toLowerCase()
-          : normalizedRaw;
+      final nameCandidate = parsed.isBpom ? parsed.prefixName?.trim().toLowerCase() : normalizedRaw;
       if (nameCandidate != null && nameCandidate.isNotEmpty) {
         for (final item in _items) {
           final name = item.name.trim().toLowerCase();
-          if (name.isNotEmpty &&
-              (name == nameCandidate ||
-                  nameCandidate.contains(name) ||
-                  name.contains(nameCandidate))) {
+          if (name.isNotEmpty && (name == nameCandidate || nameCandidate.contains(name) || name.contains(nameCandidate))) {
             found = item;
             break;
           }
@@ -195,10 +166,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
       }
     }
 
-    final shouldLookupBpom =
-        parsed.isBpom &&
-        (_bpomInfo == null ||
-            _bpomInfo!.nie.toUpperCase() != parsed.nie!.toUpperCase());
+    final shouldLookupBpom = parsed.isBpom && (_bpomInfo == null || _bpomInfo!.nie.toUpperCase() != parsed.nie!.toUpperCase());
 
     setState(() {
       _scannedCode = raw;
@@ -211,10 +179,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
         _bpomError = null;
       }
 
-      // Isi batch & expiry otomatis jika barcode GS1 memuat AI (10) / AI (17)
-      if (parsed.batchNumber != null &&
-          parsed.batchNumber!.isNotEmpty &&
-          _batchCtrl.text.trim().isEmpty) {
+      if (parsed.batchNumber != null && parsed.batchNumber!.isNotEmpty && _batchCtrl.text.trim().isEmpty) {
         _batchCtrl.text = parsed.batchNumber!;
       }
       if (parsed.batchExpiryDate != null && _expiryDate == null) {
@@ -226,12 +191,10 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
         _packageCtrl.text = found.package;
         _unitCtrl.text = found.unit.isEmpty ? 'unit' : found.unit;
       } else if (parsed.isBpom) {
-        // Jangan pernah masukkan string mentah `(90)...(91)...` ke kolom Nama Obat.
         if (updateText) {
           _productNameCtrl.text = parsed.prefixName ?? '';
         }
       } else if (updateText && _productNameCtrl.text.trim().isEmpty) {
-        // Jika kode bukan angka murni (misal QR berisi nama), isikan sebagai saran nama
         final isPureNumeric = RegExp(r'^\d+$').hasMatch(raw);
         if (!isPureNumeric) {
           _productNameCtrl.text = raw;
@@ -257,13 +220,11 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
     if (info == null) {
       setState(() {
         _lookingUpBpom = false;
-        _bpomError =
-            'NIE $nie terdeteksi, namun gagal mengambil nama dari BPOM RI. Silakan ketik nama obat.';
+        _bpomError = 'NIE $nie terdeteksi, namun gagal mengambil nama dari BPOM RI. Silakan ketik nama obat.';
       });
       return;
     }
 
-    // Cek apakah nama produk dari BPOM sudah terdaftar di Firestore
     ItemModel? matchedByName = _matchedItem;
     if (matchedByName == null) {
       final bpomLower = info.productName.trim().toLowerCase();
@@ -288,9 +249,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
           _productNameCtrl.text = matchedByName.name;
         }
         _packageCtrl.text = matchedByName.package;
-        _unitCtrl.text = matchedByName.unit.isEmpty
-            ? 'unit'
-            : matchedByName.unit;
+        _unitCtrl.text = matchedByName.unit.isEmpty ? 'unit' : matchedByName.unit;
       } else if (!_userEditedName) {
         _productNameCtrl.text = info.productName;
         if (info.productForm.isNotEmpty) {
@@ -303,10 +262,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
     });
   }
 
-  /// Dipanggil saat pengguna mengetik/mengoreksi nama obat secara manual.
   void _onProductNameChanged(String value) {
-    // Jika pengguna menempel / memindai langsung string BPOM `(90)...` ke kolom nama,
-    // otomatis urai NIE dan cari nama resminya di CekBPOM RI.
     if (value.contains('(90)')) {
       final parsed = BpomBarcodeParser.parse(value);
       if (parsed.isBpom) {
@@ -339,9 +295,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
     if (_items.isEmpty) return;
     final selected = await showModalBottomSheet<ItemModel>(
       context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -350,19 +304,11 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
             Container(
               width: 36,
               height: 4,
-              decoration: BoxDecoration(
-                color: Colors.grey.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(2),
-              ),
+              decoration: BoxDecoration(color: Colors.grey.withValues(alpha: 0.4), borderRadius: BorderRadius.circular(2)),
             ),
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text(
-                'Pilih Obat Terdaftar',
-                style: Theme.of(
-                  ctx,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
+              child: Text('Pilih Obat Terdaftar', style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             ),
             Flexible(
               child: ListView.separated(
@@ -380,16 +326,8 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                         backgroundColor: AppColors.softBlueBg(ctx),
                         size: 38,
                       ),
-                      title: Text(
-                        item.name,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text(
-                        [
-                          if (item.package.isNotEmpty) item.package,
-                          if (item.unit.isNotEmpty) item.unit,
-                        ].join(' • '),
-                      ),
+                      title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      subtitle: Text([if (item.package.isNotEmpty) item.package, if (item.unit.isNotEmpty) item.unit].join(' • ')),
                       onTap: () => Navigator.pop(ctx, item),
                     ),
                   );
@@ -417,9 +355,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
     try {
       await _scannerController!.toggleTorch();
       if (mounted) setState(() => _torchOn = !_torchOn);
-    } catch (_) {
-      // Abaikan jika perangkat tidak memiliki flash
-    }
+    } catch (_) {}
   }
 
   Future<void> _save() async {
@@ -429,9 +365,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
     final messenger = ScaffoldMessenger.of(context);
     final productName = _productNameCtrl.text.trim();
     final count = int.parse(_countCtrl.text.trim());
-    final price = _priceCtrl.text.trim().isEmpty
-        ? 0
-        : int.parse(_priceCtrl.text.trim());
+    final price = _priceCtrl.text.trim().isEmpty ? 0 : int.parse(_priceCtrl.text.trim());
     if (_expiryDate == null) return;
 
     setState(() => _saving = true);
@@ -440,13 +374,9 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
       String targetItemId;
       if (_matchedItem != null) {
         targetItemId = _matchedItem!.id;
-        // Simpan barcode/NIE ke obat yang sudah ada bila manajer & barcode belum tercatat
-        if (canonicalCode.isNotEmpty &&
-            _matchedItem!.barcode.isEmpty &&
-            widget.currentUser.isManager) {
-          await _itemService.updateItem(targetItemId, {
-            'barcode': canonicalCode,
-          });
+
+        if (canonicalCode.isNotEmpty && _matchedItem!.barcode.isEmpty && widget.currentUser.isManager) {
+          await _itemService.updateItem(targetItemId, {'barcode': canonicalCode});
         }
       } else {
         final unitText = _unitCtrl.text.trim();
@@ -454,8 +384,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
             ? ''
             : [
                 'BPOM RI: ${_bpomInfo!.nie}',
-                if (_bpomInfo!.productPackage.isNotEmpty)
-                  _bpomInfo!.productPackage,
+                if (_bpomInfo!.productPackage.isNotEmpty) _bpomInfo!.productPackage,
                 if (_bpomInfo!.registrar.isNotEmpty) _bpomInfo!.registrar,
               ].join(' • ');
         targetItemId = await _itemService.createItem(
@@ -496,17 +425,13 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
         Navigator.pop(context, true);
         messenger.showSnackBar(
           SnackBar(
-            content: Text(
-              'Batch "$productName" ($count ${_unitCtrl.text.trim().isEmpty ? 'unit' : _unitCtrl.text.trim()}) berhasil disimpan.',
-            ),
+            content: Text('Batch "$productName" ($count ${_unitCtrl.text.trim().isEmpty ? 'unit' : _unitCtrl.text.trim()}) berhasil disimpan.'),
           ),
         );
       }
     } catch (e) {
       if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('Gagal menyimpan data: $e')),
-        );
+        messenger.showSnackBar(SnackBar(content: Text('Gagal menyimpan data: $e')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -517,15 +442,12 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final fmt = DateFormat('dd/MM/yyyy');
-    final unitHint = _unitCtrl.text.trim().isEmpty
-        ? 'unit'
-        : _unitCtrl.text.trim();
+    final unitHint = _unitCtrl.text.trim().isEmpty ? 'unit' : _unitCtrl.text.trim();
 
     return Scaffold(
       backgroundColor: const Color(0xFF0F172A),
       body: Column(
         children: [
-          // ── Top Camera Viewfinder Section ─────────────────────────────
           Expanded(
             flex: 5,
             child: Stack(
@@ -542,19 +464,12 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            Icons.videocam_off_outlined,
-                            color: Colors.white70,
-                            size: 40,
-                          ),
+                          const Icon(Icons.videocam_off_outlined, color: Colors.white70, size: 40),
                           const SizedBox(height: 8),
                           Text(
                             'Kamera tidak tersedia.\nAnda tetap dapat mengisi data obat di bawah.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.8),
-                              fontSize: 13,
-                            ),
+                            style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 13),
                           ),
                         ],
                       ),
@@ -571,43 +486,24 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                     ),
                   ),
 
-                // Subtle dark overlay
-                IgnorePointer(
-                  child: Container(
-                    color: Colors.black.withValues(alpha: 0.28),
-                  ),
-                ),
+                IgnorePointer(child: Container(color: Colors.black.withValues(alpha: 0.28))),
 
-                // Top bar (Back, Title, Torch)
                 SafeArea(
                   bottom: false,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                     child: Align(
                       alignment: Alignment.topCenter,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          _CircleGlassButton(
-                            icon: Icons.arrow_back_rounded,
-                            tooltip: 'Kembali',
-                            onTap: () => Navigator.pop(context),
-                          ),
+                          _CircleGlassButton(icon: Icons.arrow_back_rounded, tooltip: 'Kembali', onTap: () => Navigator.pop(context)),
                           const Text(
                             'Scan Barcode',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w700),
                           ),
                           _CircleGlassButton(
-                            icon: _torchOn
-                                ? Icons.flash_on_rounded
-                                : Icons.flash_off_rounded,
+                            icon: _torchOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
                             tooltip: 'Lampu Flash',
                             onTap: _toggleTorch,
                           ),
@@ -617,7 +513,6 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                   ),
                 ),
 
-                // Center Blue Corner Reticle + Animated Laser Line
                 Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -629,17 +524,12 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                         child: Stack(
                           children: [
                             Positioned.fill(
-                              child: CustomPaint(
-                                painter: _ScanFramePainter(
-                                  color: AppColors.primaryDark,
-                                ),
-                              ),
+                              child: CustomPaint(painter: _ScanFramePainter(color: AppColors.primaryDark)),
                             ),
                             AnimatedBuilder(
                               animation: _laserController,
                               builder: (_, _) {
-                                final top =
-                                    16 + (_laserController.value * (150 - 34));
+                                final top = 16 + (_laserController.value * (150 - 34));
                                 return Positioned(
                                   left: 16,
                                   right: 16,
@@ -649,14 +539,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                                     decoration: BoxDecoration(
                                       color: AppColors.primaryDark,
                                       borderRadius: BorderRadius.circular(2),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: AppColors.primaryDark
-                                              .withValues(alpha: 0.75),
-                                          blurRadius: 10,
-                                          spreadRadius: 1,
-                                        ),
-                                      ],
+                                      boxShadow: [BoxShadow(color: AppColors.primaryDark.withValues(alpha: 0.75), blurRadius: 10, spreadRadius: 1)],
                                     ),
                                   ),
                                 );
@@ -669,16 +552,8 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(
-                              0xFF0F172A,
-                            ).withValues(alpha: 0.78),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                          decoration: BoxDecoration(color: const Color(0xFF0F172A).withValues(alpha: 0.78), borderRadius: BorderRadius.circular(999)),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -691,11 +566,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                                       : 'Kode: $_scannedCode',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500),
                                 ),
                               ),
                               if (_scannedCode.isNotEmpty) ...[
@@ -711,11 +582,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                                     _isAutoMatched = false;
                                     _userEditedName = false;
                                   }),
-                                  child: const Icon(
-                                    Icons.refresh_rounded,
-                                    color: Colors.white70,
-                                    size: 16,
-                                  ),
+                                  child: const Icon(Icons.refresh_rounded, color: Colors.white70, size: 16),
                                 ),
                               ],
                             ],
@@ -729,36 +596,20 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
             ),
           ),
 
-          // ── Bottom Rounded Form Sheet ("Input Obat") ──────────────────
           Expanded(
             flex: 6,
             child: Container(
               width: double.infinity,
               decoration: BoxDecoration(
                 color: colorScheme.surface,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 20,
-                    offset: const Offset(0, -4),
-                  ),
-                ],
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 20, offset: const Offset(0, -4))],
               ),
               child: SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  12,
-                  20,
-                  MediaQuery.of(context).viewInsets.bottom + 20,
-                ),
+                padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(context).viewInsets.bottom + 20),
                 child: Form(
                   key: _formKey,
-                  autovalidateMode: _submitted
-                      ? AutovalidateMode.onUserInteraction
-                      : AutovalidateMode.disabled,
+                  autovalidateMode: _submitted ? AutovalidateMode.onUserInteraction : AutovalidateMode.disabled,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -766,53 +617,31 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                         child: Container(
                           width: 40,
                           height: 4,
-                          decoration: BoxDecoration(
-                            color: colorScheme.outline,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
+                          decoration: BoxDecoration(color: colorScheme.outline, borderRadius: BorderRadius.circular(2)),
                         ),
                       ),
                       const SizedBox(height: 12),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Input Obat',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
+                          Text('Input Obat', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
                           if (_items.isNotEmpty)
                             TextButton.icon(
                               onPressed: _selectExistingItem,
-                              icon: const Icon(
-                                Icons.list_alt_rounded,
-                                size: 16,
-                              ),
+                              icon: const Icon(Icons.list_alt_rounded, size: 16),
                               label: const Text('Pilih Obat'),
-                              style: TextButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
-                              ),
+                              style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
                             ),
                         ],
                       ),
                       const SizedBox(height: 10),
 
-                      // Nama Obat (bisa diedit jika deteksi salah / obat baru)
-                      Text(
-                        'Nama Obat *',
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(color: colorScheme.onSurfaceVariant),
-                      ),
+                      Text('Nama Obat *', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
                       const SizedBox(height: 6),
                       TextFormField(
                         controller: _productNameCtrl,
                         onChanged: _onProductNameChanged,
-                        validator: (v) => FormValidators.requiredText(
-                          v,
-                          fieldName: 'Nama obat',
-                          minLength: 2,
-                          maxLength: 100,
-                        ),
+                        validator: (v) => FormValidators.requiredText(v, fieldName: 'Nama obat', minLength: 2, maxLength: 100),
                         decoration: InputDecoration(
                           hintText: 'Scan atau ketik nama obat...',
                           isDense: true,
@@ -832,26 +661,14 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                                   StatusBadge(
                                     label: 'Terdaftar',
                                     foregroundColor: colorScheme.primary,
-                                    backgroundColor: AppColors.softBlueBg(
-                                      context,
-                                    ),
+                                    backgroundColor: AppColors.softBlueBg(context),
                                   )
-                                else if (_productNameCtrl.text
-                                    .trim()
-                                    .isNotEmpty)
+                                else if (_productNameCtrl.text.trim().isNotEmpty)
                                   StatusBadge(
-                                    label: _bpomInfo != null
-                                        ? 'BPOM RI'
-                                        : 'Obat Baru',
-                                    icon: _bpomInfo != null
-                                        ? Icons.verified_rounded
-                                        : null,
-                                    foregroundColor: _bpomInfo != null
-                                        ? AppColors.safeFg(context)
-                                        : AppColors.warningFg(context),
-                                    backgroundColor: _bpomInfo != null
-                                        ? AppColors.safeBg(context)
-                                        : AppColors.warningBg(context),
+                                    label: _bpomInfo != null ? 'BPOM RI' : 'Obat Baru',
+                                    icon: _bpomInfo != null ? Icons.verified_rounded : null,
+                                    foregroundColor: _bpomInfo != null ? AppColors.safeFg(context) : AppColors.warningFg(context),
+                                    backgroundColor: _bpomInfo != null ? AppColors.safeBg(context) : AppColors.warningBg(context),
                                   ),
                               ],
                             ),
@@ -859,17 +676,12 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                         ),
                       ),
 
-                      // Info / Status Pencarian BPOM RI
-                      if (_lookingUpBpom ||
-                          _bpomInfo != null ||
-                          _bpomError != null) ...[
+                      if (_lookingUpBpom || _bpomInfo != null || _bpomError != null) ...[
                         const SizedBox(height: 8),
                         _buildBpomStatusBanner(context, fmt),
                       ],
 
-                      // Jika obat baru, tampilkan input singkat Kemasan & Satuan
-                      if (_matchedItem == null &&
-                          _productNameCtrl.text.trim().isNotEmpty) ...[
+                      if (_matchedItem == null && _productNameCtrl.text.trim().isNotEmpty) ...[
                         const SizedBox(height: 10),
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -877,15 +689,8 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                             Expanded(
                               child: TextFormField(
                                 controller: _packageCtrl,
-                                validator: (v) => FormValidators.optionalText(
-                                  v,
-                                  fieldName: 'Kemasan',
-                                  maxLength: 50,
-                                ),
-                                decoration: const InputDecoration(
-                                  labelText: 'Kemasan (mis. Tablet)',
-                                  isDense: true,
-                                ),
+                                validator: (v) => FormValidators.optionalText(v, fieldName: 'Kemasan', maxLength: 50),
+                                decoration: const InputDecoration(labelText: 'Kemasan (mis. Tablet)', isDense: true),
                               ),
                             ),
                             const SizedBox(width: 10),
@@ -893,16 +698,8 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                               child: TextFormField(
                                 controller: _unitCtrl,
                                 onChanged: (_) => setState(() {}),
-                                validator: (v) => FormValidators.requiredText(
-                                  v,
-                                  fieldName: 'Satuan',
-                                  minLength: 1,
-                                  maxLength: 30,
-                                ),
-                                decoration: const InputDecoration(
-                                  labelText: 'Satuan (mis. strip)',
-                                  isDense: true,
-                                ),
+                                validator: (v) => FormValidators.requiredText(v, fieldName: 'Satuan', minLength: 1, maxLength: 30),
+                                decoration: const InputDecoration(labelText: 'Satuan (mis. strip)', isDense: true),
                               ),
                             ),
                           ],
@@ -911,7 +708,6 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
 
                       const SizedBox(height: 12),
 
-                      // Batch & Expiry row (matching 7_scan_barcode.png)
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -919,25 +715,12 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  'Batch',
-                                  style: Theme.of(context).textTheme.labelMedium
-                                      ?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                ),
+                                Text('Batch', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
                                 const SizedBox(height: 6),
                                 TextFormField(
                                   controller: _batchCtrl,
-                                  validator: (v) => FormValidators.optionalText(
-                                    v,
-                                    fieldName: 'Nama batch',
-                                    maxLength: 60,
-                                  ),
-                                  decoration: const InputDecoration(
-                                    hintText: 'Contoh: A123',
-                                    isDense: true,
-                                  ),
+                                  validator: (v) => FormValidators.optionalText(v, fieldName: 'Nama batch', maxLength: 60),
+                                  decoration: const InputDecoration(hintText: 'Contoh: A123', isDense: true),
                                 ),
                               ],
                             ),
@@ -947,32 +730,17 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  'Expiry *',
-                                  style: Theme.of(context).textTheme.labelMedium
-                                      ?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                ),
+                                Text('Expiry *', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
                                 const SizedBox(height: 6),
                                 DatePickerFormField(
                                   value: _expiryDate,
-                                  displayText: _expiryDate == null
-                                      ? 'DD / MM / YYYY'
-                                      : fmt.format(_expiryDate!),
+                                  displayText: _expiryDate == null ? 'DD / MM / YYYY' : fmt.format(_expiryDate!),
                                   isPlaceholder: _expiryDate == null,
-                                  validator: (_) => FormValidators.expiryDate(
-                                    _expiryDate,
-                                    dateArrived: _dateArrived,
-                                  ),
+                                  validator: (_) => FormValidators.expiryDate(_expiryDate, dateArrived: _dateArrived),
                                   onTap: () async {
                                     final picked = await showDatePicker(
                                       context: context,
-                                      initialDate:
-                                          _expiryDate ??
-                                          DateTime.now().add(
-                                            const Duration(days: 365),
-                                          ),
+                                      initialDate: _expiryDate ?? DateTime.now().add(const Duration(days: 365)),
                                       firstDate: DateTime(2020),
                                       lastDate: DateTime(2100),
                                     );
@@ -992,7 +760,6 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
 
                       const SizedBox(height: 12),
 
-                      // Jumlah & Harga Total
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1000,16 +767,8 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                             child: TextFormField(
                               controller: _countCtrl,
                               keyboardType: TextInputType.number,
-                              validator: (v) => FormValidators.positiveInt(
-                                v,
-                                fieldName: 'Jumlah',
-                              ),
-                              decoration: InputDecoration(
-                                labelText: 'Jumlah *',
-                                hintText: '0',
-                                suffixText: unitHint,
-                                isDense: true,
-                              ),
+                              validator: (v) => FormValidators.positiveInt(v, fieldName: 'Jumlah'),
+                              decoration: InputDecoration(labelText: 'Jumlah *', hintText: '0', suffixText: unitHint, isDense: true),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -1017,15 +776,8 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                             child: TextFormField(
                               controller: _priceCtrl,
                               keyboardType: TextInputType.number,
-                              validator: (v) => FormValidators.nonNegativeInt(
-                                v,
-                                fieldName: 'Harga total',
-                                allowEmptyAsZero: true,
-                              ),
-                              decoration: const InputDecoration(
-                                labelText: 'Harga Total (Rp)',
-                                isDense: true,
-                              ),
+                              validator: (v) => FormValidators.nonNegativeInt(v, fieldName: 'Harga total', allowEmptyAsZero: true),
+                              decoration: const InputDecoration(labelText: 'Harga Total (Rp)', isDense: true),
                             ),
                           ),
                         ],
@@ -1033,7 +785,6 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
 
                       const SizedBox(height: 12),
 
-                      // Tanggal Masuk & Pemasok
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -1043,10 +794,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                               labelText: 'Tanggal Masuk',
                               displayText: fmt.format(_dateArrived),
                               icon: Icons.login_rounded,
-                              validator: (_) => FormValidators.dateNotInFuture(
-                                _dateArrived,
-                                fieldName: 'Tanggal masuk',
-                              ),
+                              validator: (_) => FormValidators.dateNotInFuture(_dateArrived, fieldName: 'Tanggal masuk'),
                               onTap: () async {
                                 final picked = await showDatePicker(
                                   context: context,
@@ -1056,13 +804,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                                 );
                                 if (picked != null && mounted) {
                                   setState(() {
-                                    _dateArrived = DateTime(
-                                      picked.year,
-                                      picked.month,
-                                      picked.day,
-                                      _dateArrived.hour,
-                                      _dateArrived.minute,
-                                    );
+                                    _dateArrived = DateTime(picked.year, picked.month, picked.day, _dateArrived.hour, _dateArrived.minute);
                                   });
                                   if (_submitted) {
                                     _formKey.currentState?.validate();
@@ -1074,39 +816,20 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                           const SizedBox(width: 10),
                           Expanded(
                             child: DropdownButtonFormField<String>(
-                              initialValue:
-                                  _suppliers.any((s) => s.id == _supplierId)
-                                  ? _supplierId
-                                  : null,
+                              initialValue: _suppliers.any((s) => s.id == _supplierId) ? _supplierId : null,
                               isExpanded: true,
-                              hint: Text(
-                                _suppliers.isEmpty
-                                    ? 'Belum ada pemasok'
-                                    : 'Pilih pemasok',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              decoration: const InputDecoration(
-                                labelText: 'Pemasok *',
-                                isDense: true,
-                              ),
-                              validator: (v) => FormValidators.requiredSupplier(
-                                v,
-                                hasSuppliers: _suppliers.isNotEmpty,
-                              ),
+                              hint: Text(_suppliers.isEmpty ? 'Belum ada pemasok' : 'Pilih pemasok', overflow: TextOverflow.ellipsis),
+                              decoration: const InputDecoration(labelText: 'Pemasok *', isDense: true),
+                              validator: (v) => FormValidators.requiredSupplier(v, hasSuppliers: _suppliers.isNotEmpty),
                               items: _suppliers
                                   .map(
                                     (s) => DropdownMenuItem(
                                       value: s.id,
-                                      child: Text(
-                                        s.name.isEmpty ? s.id : s.name,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
+                                      child: Text(s.name.isEmpty ? s.id : s.name, overflow: TextOverflow.ellipsis),
                                     ),
                                   )
                                   .toList(),
-                              onChanged: _suppliers.isEmpty
-                                  ? null
-                                  : (v) => setState(() => _supplierId = v),
+                              onChanged: _suppliers.isEmpty ? null : (v) => setState(() => _supplierId = v),
                             ),
                           ),
                         ],
@@ -1119,18 +842,9 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
                         height: 48,
                         child: FilledButton(
                           onPressed: _saving ? null : _save,
-                          style: FilledButton.styleFrom(
-                            shape: const StadiumBorder(),
-                          ),
+                          style: FilledButton.styleFrom(shape: const StadiumBorder()),
                           child: _saving
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                               : const Text('Simpan Data'),
                         ),
                       ),
@@ -1151,29 +865,15 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
     if (_lookingUpBpom) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
-          color: AppColors.softBlueBg(context),
-          borderRadius: BorderRadius.circular(12),
-        ),
+        decoration: BoxDecoration(color: AppColors.softBlueBg(context), borderRadius: BorderRadius.circular(12)),
         child: Row(
           children: [
-            SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: colorScheme.primary,
-              ),
-            ),
+            SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: colorScheme.primary)),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'Mengambil data produk dari BPOM RI (${_parsedBpom?.nie ?? ''})...',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: colorScheme.primary,
-                ),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: colorScheme.primary),
               ),
             ),
           ],
@@ -1189,29 +889,19 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
         decoration: BoxDecoration(
           color: AppColors.safeBg(context),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: AppColors.safe.withValues(alpha: 0.35),
-          ),
+          border: Border.all(color: AppColors.safe.withValues(alpha: 0.35)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                Icon(
-                  Icons.verified_outlined,
-                  size: 15,
-                  color: AppColors.safeFg(context),
-                ),
+                Icon(Icons.verified_outlined, size: 15, color: AppColors.safeFg(context)),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     'BPOM RI • ${info.nie}${info.status.isNotEmpty ? ' (${info.status})' : ''}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.safeFg(context),
-                    ),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.safeFg(context)),
                   ),
                 ),
               ],
@@ -1219,14 +909,8 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
             if (info.productPackage.isNotEmpty || info.registrar.isNotEmpty) ...[
               const SizedBox(height: 3),
               Text(
-                [
-                  if (info.productPackage.isNotEmpty) info.productPackage,
-                  if (info.registrar.isNotEmpty) info.registrar,
-                ].join(' • '),
-                style: TextStyle(
-                  fontSize: 11,
-                  color: AppColors.safeFg(context).withValues(alpha: 0.9),
-                ),
+                [if (info.productPackage.isNotEmpty) info.productPackage, if (info.registrar.isNotEmpty) info.registrar].join(' • '),
+                style: TextStyle(fontSize: 11, color: AppColors.safeFg(context).withValues(alpha: 0.9)),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -1235,10 +919,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
               const SizedBox(height: 2),
               Text(
                 'Masa berlaku NIE: ${fmt.format(nieExp)} (isi tanggal ED kemasan pada kolom Expiry)',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  color: AppColors.safeFg(context).withValues(alpha: 0.78),
-                ),
+                style: TextStyle(fontSize: 10.5, color: AppColors.safeFg(context).withValues(alpha: 0.78)),
               ),
             ],
           ],
@@ -1248,34 +929,18 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppColors.warningBg(context),
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: BoxDecoration(color: AppColors.warningBg(context), borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
-          Icon(
-            Icons.info_outline_rounded,
-            size: 16,
-            color: AppColors.warningFg(context),
-          ),
+          Icon(Icons.info_outline_rounded, size: 16, color: AppColors.warningFg(context)),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              _bpomError ?? '',
-              style: TextStyle(
-                fontSize: 11.5,
-                color: AppColors.warningFg(context),
-              ),
-            ),
+            child: Text(_bpomError ?? '', style: TextStyle(fontSize: 11.5, color: AppColors.warningFg(context))),
           ),
           if (_parsedBpom?.nie != null)
             TextButton(
               onPressed: () => _lookupBpomProduct(_parsedBpom!.nie!),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-              ),
+              style: TextButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 8)),
               child: const Text('Coba Lagi', style: TextStyle(fontSize: 11.5)),
             ),
         ],
@@ -1285,11 +950,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage>
 }
 
 class _CircleGlassButton extends StatelessWidget {
-  const _CircleGlassButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-  });
+  const _CircleGlassButton({required this.icon, required this.tooltip, required this.onTap});
 
   final IconData icon;
   final String tooltip;
@@ -1333,7 +994,6 @@ class _ScanFramePainter extends CustomPainter {
     const corner = 26.0;
     const r = 12.0;
 
-    // Top-left
     canvas.drawPath(
       Path()
         ..moveTo(0, corner)
@@ -1342,7 +1002,7 @@ class _ScanFramePainter extends CustomPainter {
         ..lineTo(corner, 0),
       paint,
     );
-    // Top-right
+
     canvas.drawPath(
       Path()
         ..moveTo(size.width - corner, 0)
@@ -1351,7 +1011,7 @@ class _ScanFramePainter extends CustomPainter {
         ..lineTo(size.width, corner),
       paint,
     );
-    // Bottom-left
+
     canvas.drawPath(
       Path()
         ..moveTo(0, size.height - corner)
@@ -1360,23 +1020,17 @@ class _ScanFramePainter extends CustomPainter {
         ..lineTo(corner, size.height),
       paint,
     );
-    // Bottom-right
+
     canvas.drawPath(
       Path()
         ..moveTo(size.width - corner, size.height)
         ..lineTo(size.width - r, size.height)
-        ..quadraticBezierTo(
-          size.width,
-          size.height,
-          size.width,
-          size.height - r,
-        )
+        ..quadraticBezierTo(size.width, size.height, size.width, size.height - r)
         ..lineTo(size.width, size.height - corner),
       paint,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _ScanFramePainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(covariant _ScanFramePainter oldDelegate) => oldDelegate.color != color;
 }

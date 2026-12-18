@@ -1,13 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class SupplierModel {
-  const SupplierModel({
-    required this.id,
-    required this.name,
-    required this.desc,
-    required this.type,
-    required this.location,
-  });
+  const SupplierModel({required this.id, required this.name, required this.desc, required this.type, required this.location});
 
   final String id;
   final String name;
@@ -15,9 +9,7 @@ class SupplierModel {
   final String type;
   final String location;
 
-  factory SupplierModel.fromFirestore(
-    DocumentSnapshot<Map<String, dynamic>> doc,
-  ) {
+  factory SupplierModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? {};
     return SupplierModel(
       id: doc.id,
@@ -28,23 +20,8 @@ class SupplierModel {
     );
   }
 
-  Map<String, dynamic> toMap() => {
-    'name': name,
-    'desc': desc,
-    'type': type,
-    'location': location,
-  };
+  Map<String, dynamic> toMap() => {'name': name, 'desc': desc, 'type': type, 'location': location};
 
-  SupplierModel copyWith({
-    String? name,
-    String? desc,
-    String? type,
-    String? location,
-  }) => SupplierModel(
-    id: id,
-    name: name ?? this.name,
-    desc: desc ?? this.desc,
-    type: type ?? this.type,
-    location: location ?? this.location,
-  );
+  SupplierModel copyWith({String? name, String? desc, String? type, String? location}) =>
+      SupplierModel(id: id, name: name ?? this.name, desc: desc ?? this.desc, type: type ?? this.type, location: location ?? this.location);
 }

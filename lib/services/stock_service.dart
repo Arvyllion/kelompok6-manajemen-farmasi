@@ -3,26 +3,18 @@ import 'package:pharmadex/models/batch_model.dart';
 import 'package:pharmadex/models/history_model.dart';
 import 'package:pharmadex/models/item_flow_model.dart';
 
-/// Operasi stok yang mengubah jumlah batch sekaligus membuat history
-/// dalam satu transaksi Firestore.
 class StockService {
   StockService({FirebaseFirestore? firestore}) : _firestore = firestore;
 
   final FirebaseFirestore? _firestore;
   FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
 
-  CollectionReference<Map<String, dynamic>> _batchCollection(String itemId) =>
-      _db.collection('items').doc(itemId).collection('batches');
+  CollectionReference<Map<String, dynamic>> _batchCollection(String itemId) => _db.collection('items').doc(itemId).collection('batches');
 
-  DocumentReference<Map<String, dynamic>> _batchRef(
-    String itemId,
-    String batchId,
-  ) => _batchCollection(itemId).doc(batchId);
+  DocumentReference<Map<String, dynamic>> _batchRef(String itemId, String batchId) => _batchCollection(itemId).doc(batchId);
 
-  CollectionReference<Map<String, dynamic>> _flowCollection(String setId) =>
-      _db.collection('history').doc(setId).collection('item_flow');
+  CollectionReference<Map<String, dynamic>> _flowCollection(String setId) => _db.collection('history').doc(setId).collection('item_flow');
 
-  /// Membuat batch baru sekaligus mencatat riwayat stok masuk bila count > 0.
   Future<String> createBatchWithStock({
     required String itemId,
     required BatchModel batch,
@@ -37,9 +29,7 @@ class StockService {
       throw ArgumentError('Pemasok wajib dipilih.');
     }
 
-    final batchRef = batch.id.isEmpty
-        ? _batchCollection(itemId).doc()
-        : _batchRef(itemId, batch.id);
+    final batchRef = batch.id.isEmpty ? _batchCollection(itemId).doc() : _batchRef(itemId, batch.id);
     final effectiveDate = dateInitiated ?? batch.dateArrived;
     final setId = HistoryModel.monthlySetId(effectiveDate);
     final flowRef = _flowCollection(setId).doc();
@@ -150,8 +140,6 @@ class StockService {
     });
   }
 
-  /// Koreksi stok oleh manager (delta). delta positif menambah, delta negatif
-  /// mengurangi. History flow_type=3 menyimpan nilai absolut delta.
   Future<void> correctStock({
     required String itemId,
     required String batchId,
@@ -197,9 +185,6 @@ class StockService {
     });
   }
 
-  /// Koreksi menyeluruh oleh manajer: dapat mengubah seluruh field batch
-  /// (nama, jumlah, tanggal kedaluwarsa, tanggal masuk, pemasok, harga total)
-  /// beserta tanggal pencatatan koreksi dalam satu transaksi Firestore.
   Future<void> correctBatch({
     required String itemId,
     required String batchId,
@@ -283,7 +268,6 @@ class StockService {
     });
   }
 
-  /// Catat stok kedaluwarsa sekaligus kurangi jumlah batch.
   Future<void> recordExpiry({
     required String itemId,
     required String batchId,

@@ -6,15 +6,9 @@ class GlobalConfigModel {
   final bool isBlindCountActive;
 
   factory GlobalConfigModel.fromMap(Map<String, dynamic>? data) =>
-      GlobalConfigModel(
-        isBlindCountActive: data?['is_blind_count_active'] as bool? ?? false,
-      );
+      GlobalConfigModel(isBlindCountActive: data?['is_blind_count_active'] as bool? ?? false);
 
-  Map<String, dynamic> toMap() => {
-    'is_blind_count_active': isBlindCountActive,
-  };
+  Map<String, dynamic> toMap() => {'is_blind_count_active': isBlindCountActive};
 
-  factory GlobalConfigModel.fromFirestore(
-    DocumentSnapshot<Map<String, dynamic>> doc,
-  ) => GlobalConfigModel.fromMap(doc.data());
+  factory GlobalConfigModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) => GlobalConfigModel.fromMap(doc.data());
 }

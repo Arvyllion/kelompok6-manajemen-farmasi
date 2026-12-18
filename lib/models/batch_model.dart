@@ -19,9 +19,7 @@ class BatchModel {
   final String supplierId;
   final int totalPurchasePrice;
 
-  factory BatchModel.fromFirestore(
-    DocumentSnapshot<Map<String, dynamic>> doc,
-  ) {
+  factory BatchModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? {};
     return BatchModel(
       id: doc.id,
@@ -30,8 +28,7 @@ class BatchModel {
       dateArrived: _date(data['date_arrived']),
       count: (data['count'] as num?)?.toInt() ?? 0,
       supplierId: data['supplier_id'] as String? ?? '',
-      totalPurchasePrice:
-          (data['total_purchase_price'] as num?)?.toInt() ?? 0,
+      totalPurchasePrice: (data['total_purchase_price'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -50,16 +47,14 @@ class BatchModel {
     'total_purchase_price': totalPurchasePrice,
   };
 
-  BatchModel copyWith({
-    String? name, DateTime? expiryDate, DateTime? dateArrived,
-    int? count, String? supplierId, int? totalPurchasePrice,
-  }) => BatchModel(
-    id: id,
-    name: name ?? this.name,
-    expiryDate: expiryDate ?? this.expiryDate,
-    dateArrived: dateArrived ?? this.dateArrived,
-    count: count ?? this.count,
-    supplierId: supplierId ?? this.supplierId,
-    totalPurchasePrice: totalPurchasePrice ?? this.totalPurchasePrice,
-  );
+  BatchModel copyWith({String? name, DateTime? expiryDate, DateTime? dateArrived, int? count, String? supplierId, int? totalPurchasePrice}) =>
+      BatchModel(
+        id: id,
+        name: name ?? this.name,
+        expiryDate: expiryDate ?? this.expiryDate,
+        dateArrived: dateArrived ?? this.dateArrived,
+        count: count ?? this.count,
+        supplierId: supplierId ?? this.supplierId,
+        totalPurchasePrice: totalPurchasePrice ?? this.totalPurchasePrice,
+      );
 }

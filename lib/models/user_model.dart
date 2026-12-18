@@ -25,14 +25,9 @@ class UserModel {
   final bool isDarkTheme;
   final int uiSize;
 
-  bool get isManager =>
-      hasAdmin ||
-      role.toLowerCase() == 'manager' ||
-      role.toLowerCase() == 'manajer';
+  bool get isManager => hasAdmin || role.toLowerCase() == 'manager' || role.toLowerCase() == 'manajer';
 
-  bool get isEmployee =>
-      !isManager &&
-      (role.toLowerCase() == 'employee' || role.toLowerCase() == 'karyawan');
+  bool get isEmployee => !isManager && (role.toLowerCase() == 'employee' || role.toLowerCase() == 'karyawan');
 
   bool get isGuest => !isManager && !isEmployee;
 
@@ -48,9 +43,7 @@ class UserModel {
     _ => 1.0,
   };
 
-  factory UserModel.fromFirestore(
-    DocumentSnapshot<Map<String, dynamic>> doc,
-  ) {
+  factory UserModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? {};
     return UserModel(
       uid: doc.id,
@@ -79,9 +72,15 @@ class UserModel {
   };
 
   UserModel copyWith({
-    String? name, String? role, bool? hasAdmin, String? desc,
-    String? contact, int? reminderInterval, bool? vibration,
-    bool? isDarkTheme, int? uiSize,
+    String? name,
+    String? role,
+    bool? hasAdmin,
+    String? desc,
+    String? contact,
+    int? reminderInterval,
+    bool? vibration,
+    bool? isDarkTheme,
+    int? uiSize,
   }) => UserModel(
     uid: uid,
     name: name ?? this.name,

@@ -2,30 +2,18 @@ import 'package:pharmadex/models/batch_model.dart';
 
 enum ExpiryStatus { safe, nearExpiry, expired }
 
-/// Helper terpusat untuk status kedaluwarsa obat.
-/// Batas "Hampir Expired" ditetapkan tepat **3 bulan** sebelum tanggal kedaluwarsa.
 class ExpiryHelper {
   const ExpiryHelper._();
 
   static const int nearExpiryMonths = 3;
 
-  /// Mengembalikan tanggal batas "Hampir Expired" (tepat 3 bulan kalender dari [now]).
   static DateTime nearExpiryCutoff([DateTime? now]) {
     final base = now ?? DateTime.now();
     final targetYear = base.year + ((base.month - 1 + nearExpiryMonths) ~/ 12);
     final targetMonth = ((base.month - 1 + nearExpiryMonths) % 12) + 1;
     final lastDayOfTargetMonth = DateTime(targetYear, targetMonth + 1, 0).day;
-    final clampedDay = base.day > lastDayOfTargetMonth
-        ? lastDayOfTargetMonth
-        : base.day;
-    return DateTime(
-      targetYear,
-      targetMonth,
-      clampedDay,
-      base.hour,
-      base.minute,
-      base.second,
-    );
+    final clampedDay = base.day > lastDayOfTargetMonth ? lastDayOfTargetMonth : base.day;
+    return DateTime(targetYear, targetMonth, clampedDay, base.hour, base.minute, base.second);
   }
 
   static bool isExpired(DateTime expiryDate, {DateTime? now}) {
@@ -46,7 +34,6 @@ class ExpiryHelper {
     return ExpiryStatus.safe;
   }
 
-  /// Masa simpan (shelf life) dalam hari sejak tanggal masuk sampai kedaluwarsa.
   static int shelfLifeDays(BatchModel batch) {
     return batch.expiryDate.difference(batch.dateArrived).inDays;
   }
