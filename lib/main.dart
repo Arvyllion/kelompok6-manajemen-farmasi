@@ -7,19 +7,13 @@ import 'package:pharmadex/services/notification_service.dart';
 import 'package:pharmadex/theme/app_colors.dart';
 
 class AppPreferences {
-  const AppPreferences({
-    this.themeMode = ThemeMode.system,
-    this.uiScaleFactor = 1.0,
-  });
+  const AppPreferences({this.themeMode = ThemeMode.system, this.uiScaleFactor = 1.0});
 
   final ThemeMode themeMode;
   final double uiScaleFactor;
 
   @override
-  bool operator ==(Object other) =>
-      other is AppPreferences &&
-      other.themeMode == themeMode &&
-      other.uiScaleFactor == uiScaleFactor;
+  bool operator ==(Object other) => other is AppPreferences && other.themeMode == themeMode && other.uiScaleFactor == uiScaleFactor;
 
   @override
   int get hashCode => Object.hash(themeMode, uiScaleFactor);
@@ -28,9 +22,7 @@ class AppPreferences {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   await NotificationService.init();
 
@@ -42,14 +34,10 @@ class MyApp extends StatelessWidget {
 
   final Widget? home;
 
-  static final ValueNotifier<AppPreferences> preferencesNotifier =
-      ValueNotifier<AppPreferences>(const AppPreferences());
+  static final ValueNotifier<AppPreferences> preferencesNotifier = ValueNotifier<AppPreferences>(const AppPreferences());
 
   static void applyUserPreferences(UserModel user) {
-    final next = AppPreferences(
-      themeMode: user.isDarkTheme ? ThemeMode.dark : ThemeMode.light,
-      uiScaleFactor: user.uiScaleFactor,
-    );
+    final next = AppPreferences(themeMode: user.isDarkTheme ? ThemeMode.dark : ThemeMode.light, uiScaleFactor: user.uiScaleFactor);
     if (preferencesNotifier.value != next) {
       preferencesNotifier.value = next;
     }
@@ -95,33 +83,21 @@ class MyApp extends StatelessWidget {
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor: isDark
-          ? AppColors.darkBackground
-          : AppColors.lightBackground,
+      scaffoldBackgroundColor: isDark ? AppColors.darkBackground : AppColors.lightBackground,
       appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,
         scrolledUnderElevation: 0.5,
-        backgroundColor: isDark
-            ? AppColors.darkSurface
-            : AppColors.lightSurface,
+        backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
         foregroundColor: colorScheme.onSurface,
         surfaceTintColor: Colors.transparent,
-        titleTextStyle: TextStyle(
-          color: colorScheme.onSurface,
-          fontSize: 18,
-          fontWeight: FontWeight.w700,
-        ),
+        titleTextStyle: TextStyle(color: colorScheme.onSurface, fontSize: 18, fontWeight: FontWeight.w700),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: isDark
-            ? AppColors.darkSurface
-            : AppColors.lightSurface,
+        backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 4,
-        indicatorColor: colorScheme.primaryContainer.withValues(
-          alpha: isDark ? 0.8 : 0.75,
-        ),
+        indicatorColor: colorScheme.primaryContainer.withValues(alpha: isDark ? 0.8 : 0.75),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return IconThemeData(color: colorScheme.primary, size: 22);
@@ -130,17 +106,9 @@ class MyApp extends StatelessWidget {
         }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return TextStyle(
-              color: colorScheme.primary,
-              fontWeight: FontWeight.w700,
-              fontSize: 11,
-            );
+            return TextStyle(color: colorScheme.primary, fontWeight: FontWeight.w700, fontSize: 11);
           }
-          return TextStyle(
-            color: colorScheme.onSurfaceVariant,
-            fontWeight: FontWeight.w500,
-            fontSize: 11,
-          );
+          return TextStyle(color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w500, fontSize: 11);
         }),
       ),
       cardTheme: CardThemeData(
@@ -151,25 +119,19 @@ class MyApp extends StatelessWidget {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: colorScheme.outline.withValues(alpha: isDark ? 0.45 : 0.35),
-          ),
+          side: BorderSide(color: colorScheme.outline.withValues(alpha: isDark ? 0.45 : 0.35)),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
           textStyle: const TextStyle(fontWeight: FontWeight.w600),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           side: BorderSide(color: colorScheme.outline),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         ),
@@ -197,16 +159,10 @@ class MyApp extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: AppColors.danger, width: 1.8),
         ),
-        errorStyle: TextStyle(
-          color: isDark ? const Color(0xFFFCA5A5) : AppColors.danger,
-          fontSize: 11.5,
-          fontWeight: FontWeight.w500,
-        ),
+        errorStyle: TextStyle(color: isDark ? const Color(0xFFFCA5A5) : AppColors.danger, fontSize: 11.5, fontWeight: FontWeight.w500),
         errorMaxLines: 2,
       ),
-      chipTheme: ChipThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
-      ),
+      chipTheme: ChipThemeData(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999))),
     );
   }
 
@@ -224,9 +180,7 @@ class MyApp extends StatelessWidget {
           builder: (context, child) {
             final mq = MediaQuery.of(context);
             return MediaQuery(
-              data: mq.copyWith(
-                textScaler: TextScaler.linear(prefs.uiScaleFactor),
-              ),
+              data: mq.copyWith(textScaler: TextScaler.linear(prefs.uiScaleFactor)),
               child: child ?? const SizedBox.shrink(),
             );
           },

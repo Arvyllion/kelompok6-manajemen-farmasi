@@ -31,20 +31,8 @@ enum _ProfitLossSortBy { expiredLoss, atRisk, totalModal, name, lossRatio }
 
 enum _FlowSortBy { date, count, type }
 
-/// Halaman Laporan dengan IndexedStack 3 sub-laporan:
-/// 0. Laporan Mutasi Stok (agregat + grafik aliran + riwayat)
-/// 1. Laporan Kualitas Obat & Pemasok (perbandingan masa simpan vs rata-rata, batas hampir expired 3 bulan)
-/// 2. Laporan Laba / Rugi Kedaluwarsa (modal, nilai aman, risiko <=3 bulan, estimasi rugi expired)
-/// Seluruh laporan dapat diekspor ke PDF maupun Excel (.xlsx) dalam bentuk tabel agregat.
 class ReportPage extends StatefulWidget {
-  const ReportPage({
-    super.key,
-    required this.currentUser,
-    this.historyService,
-    this.supplierService,
-    this.itemService,
-    this.batchService,
-  });
+  const ReportPage({super.key, required this.currentUser, this.historyService, this.supplierService, this.itemService, this.batchService});
 
   final UserModel currentUser;
   final HistoryService? historyService;
@@ -57,10 +45,8 @@ class ReportPage extends StatefulWidget {
 }
 
 class _ReportPageState extends State<ReportPage> {
-  late final HistoryService _historyService =
-      widget.historyService ?? HistoryService();
-  late final SupplierService _supplierService =
-      widget.supplierService ?? SupplierService();
+  late final HistoryService _historyService = widget.historyService ?? HistoryService();
+  late final SupplierService _supplierService = widget.supplierService ?? SupplierService();
   late final ItemService _itemService = widget.itemService ?? ItemService();
   late final BatchService _batchService = widget.batchService ?? BatchService();
 
@@ -72,7 +58,6 @@ class _ReportPageState extends State<ReportPage> {
   bool _exportAllSections = false;
   bool _exporting = false;
 
-  // Sort states per sub-halaman
   _MutationSortBy _mutSort = _MutationSortBy.incoming;
   bool _mutAsc = false;
   _FlowSortBy _flowSort = _FlowSortBy.date;
@@ -115,21 +100,17 @@ class _ReportPageState extends State<ReportPage> {
 
   void _onItemsChanged(List<ItemModel> items) {
     final activeIds = items.map((i) => i.id).toSet();
-    final removed = _batchSubs.keys
-        .where((id) => !activeIds.contains(id))
-        .toList();
+    final removed = _batchSubs.keys.where((id) => !activeIds.contains(id)).toList();
     for (final id in removed) {
       _batchSubs.remove(id)?.cancel();
       _batchesByItem.remove(id);
     }
     for (final item in items) {
       if (_batchSubs.containsKey(item.id)) continue;
-      _batchSubs[item.id] = _batchService
-          .watchBatches(item.id, includeZeroCount: true)
-          .listen((batches) {
-            if (!mounted) return;
-            setState(() => _batchesByItem[item.id] = batches);
-          });
+      _batchSubs[item.id] = _batchService.watchBatches(item.id, includeZeroCount: true).listen((batches) {
+        if (!mounted) return;
+        setState(() => _batchesByItem[item.id] = batches);
+      });
     }
     if (mounted) setState(() => _items = items);
   }
@@ -181,25 +162,27 @@ class _ReportPageState extends State<ReportPage> {
 
     final received = <String>{};
     for (final setId in setIds) {
-      _flowSubs[setId] = _historyService.watchFlows(setId).listen(
-        (flows) {
-          if (!mounted) return;
-          received.add(setId);
-          setState(() {
-            _flowsBySet[setId] = flows;
-            if (received.length >= setIds.length) {
-              _loadingFlows = false;
-            }
-          });
-        },
-        onError: (Object err) {
-          if (!mounted) return;
-          setState(() {
-            _error = err;
-            _loadingFlows = false;
-          });
-        },
-      );
+      _flowSubs[setId] = _historyService
+          .watchFlows(setId)
+          .listen(
+            (flows) {
+              if (!mounted) return;
+              received.add(setId);
+              setState(() {
+                _flowsBySet[setId] = flows;
+                if (received.length >= setIds.length) {
+                  _loadingFlows = false;
+                }
+              });
+            },
+            onError: (Object err) {
+              if (!mounted) return;
+              setState(() {
+                _error = err;
+                _loadingFlows = false;
+              });
+            },
+          );
     }
   }
 
@@ -248,33 +231,19 @@ class _ReportPageState extends State<ReportPage> {
 
   ReportSection get _activeSection => ReportSection.values[_activeIndex];
 
-  Future<void> _handleExport(
-    String format,
-    AggregatedReportData aggregated,
-  ) async {
+  Future<void> _handleExport(String format, AggregatedReportData aggregated) async {
     if (_exporting) return;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _exporting = true);
     try {
       final onlySection = _exportAllSections ? null : _activeSection;
-      final tables = ReportExportService.buildTableSpecs(
-        aggregated,
-        onlySection: onlySection,
-      );
-      final baseName = _exportAllSections
-          ? 'laporan_lengkap_pharmadex'
-          : 'laporan_${_activeSection.name}_pharmadex';
+      final tables = ReportExportService.buildTableSpecs(aggregated, onlySection: onlySection);
+      final baseName = _exportAllSections ? 'laporan_lengkap_pharmadex' : 'laporan_${_activeSection.name}_pharmadex';
 
-      await ReportExportService.exportAndShare(
-        tables: tables,
-        format: format,
-        fileBaseName: baseName,
-      );
+      await ReportExportService.exportAndShare(tables: tables, format: format, fileBaseName: baseName);
     } catch (e) {
       if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('Gagal mengekspor laporan ($format): $e')),
-        );
+        messenger.showSnackBar(SnackBar(content: Text('Gagal mengekspor laporan ($format): $e')));
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -291,18 +260,9 @@ class _ReportPageState extends State<ReportPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.lock_outline_rounded,
-                size: 48,
-                color: colorScheme.onSurfaceVariant,
-              ),
+              Icon(Icons.lock_outline_rounded, size: 48, color: colorScheme.onSurfaceVariant),
               const SizedBox(height: 12),
-              Text(
-                'Akses Terbatas',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              Text('Akses Terbatas', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 6),
               Text(
                 'Halaman Laporan hanya tersedia untuk Manajer.',
@@ -327,7 +287,6 @@ class _ReportPageState extends State<ReportPage> {
 
     return Column(
       children: [
-        // ── Stacked-Index Navigation Bar (3 Sub-Laporan) ────────────────
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
           child: Container(
@@ -335,9 +294,7 @@ class _ReportPageState extends State<ReportPage> {
             decoration: BoxDecoration(
               color: colorScheme.surface,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: colorScheme.outline.withValues(alpha: 0.45),
-              ),
+              border: Border.all(color: colorScheme.outline.withValues(alpha: 0.45)),
             ),
             child: Row(
               children: [
@@ -349,7 +306,6 @@ class _ReportPageState extends State<ReportPage> {
           ),
         ),
 
-        // ── Period Preset Bar + Quick Export Button ─────────────────────
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
           child: Row(
@@ -360,9 +316,7 @@ class _ReportPageState extends State<ReportPage> {
                   decoration: BoxDecoration(
                     color: colorScheme.surface,
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: colorScheme.outline.withValues(alpha: 0.45),
-                    ),
+                    border: Border.all(color: colorScheme.outline.withValues(alpha: 0.45)),
                   ),
                   child: Row(
                     children: [
@@ -379,29 +333,18 @@ class _ReportPageState extends State<ReportPage> {
                 message: 'Ekspor cepat PDF',
                 child: InkWell(
                   borderRadius: BorderRadius.circular(14),
-                  onTap: _exporting
-                      ? null
-                      : () => _handleExport('PDF', aggregated),
+                  onTap: _exporting ? null : () => _handleExport('PDF', aggregated),
                   child: Container(
                     width: 42,
                     height: 42,
                     decoration: BoxDecoration(
                       color: colorScheme.surface,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: colorScheme.outline.withValues(alpha: 0.45),
-                      ),
+                      border: Border.all(color: colorScheme.outline.withValues(alpha: 0.45)),
                     ),
                     child: _exporting
-                        ? const Padding(
-                            padding: EdgeInsets.all(11),
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Icon(
-                            Icons.file_download_outlined,
-                            size: 20,
-                            color: colorScheme.primary,
-                          ),
+                        ? const Padding(padding: EdgeInsets.all(11), child: CircularProgressIndicator(strokeWidth: 2))
+                        : Icon(Icons.file_download_outlined, size: 20, color: colorScheme.primary),
                   ),
                 ),
               ),
@@ -409,7 +352,6 @@ class _ReportPageState extends State<ReportPage> {
           ),
         ),
 
-        // ── IndexedStack untuk 3 Sub-Halaman Laporan ────────────────────
         Expanded(
           child: _loadingFlows && flows.isEmpty && _items.isEmpty
               ? const Center(child: CircularProgressIndicator())
@@ -439,29 +381,16 @@ class _ReportPageState extends State<ReportPage> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 6),
-          decoration: BoxDecoration(
-            color: selected ? colorScheme.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
+          decoration: BoxDecoration(color: selected ? colorScheme.primary : Colors.transparent, borderRadius: BorderRadius.circular(12)),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                icon,
-                size: 15,
-                color: selected ? Colors.white : colorScheme.onSurfaceVariant,
-              ),
+              Icon(icon, size: 15, color: selected ? Colors.white : colorScheme.onSurfaceVariant),
               const SizedBox(width: 5),
               Flexible(
                 child: Text(
                   label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: selected
-                        ? Colors.white
-                        : colorScheme.onSurfaceVariant,
-                  ),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: selected ? Colors.white : colorScheme.onSurfaceVariant),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -481,18 +410,11 @@ class _ReportPageState extends State<ReportPage> {
         onTap: () => _selectPreset(preset),
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 7),
-          decoration: BoxDecoration(
-            color: selected ? colorScheme.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-          ),
+          decoration: BoxDecoration(color: selected ? colorScheme.primary : Colors.transparent, borderRadius: BorderRadius.circular(10)),
           alignment: Alignment.center,
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: selected ? Colors.white : colorScheme.onSurfaceVariant,
-            ),
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: selected ? Colors.white : colorScheme.onSurfaceVariant),
           ),
         ),
       ),
@@ -503,9 +425,7 @@ class _ReportPageState extends State<ReportPage> {
     final colorScheme = Theme.of(context).colorScheme;
     return ExportReportCard(
       isExporting: _exporting,
-      buttonLabelPrefix: _exportAllSections
-          ? 'Ekspor Semua 3 Laporan'
-          : 'Ekspor ${_activeSection.shortLabel}',
+      buttonLabelPrefix: _exportAllSections ? 'Ekspor Semua 3 Laporan' : 'Ekspor ${_activeSection.shortLabel}',
       onExportPressed: (format) => _handleExport(format, aggregated),
       trailingToggle: InkWell(
         borderRadius: BorderRadius.circular(999),
@@ -513,32 +433,18 @@ class _ReportPageState extends State<ReportPage> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: _exportAllSections
-                ? colorScheme.primary.withValues(alpha: 0.14)
-                : Colors.transparent,
+            color: _exportAllSections ? colorScheme.primary.withValues(alpha: 0.14) : Colors.transparent,
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: colorScheme.primary.withValues(alpha: 0.35),
-            ),
+            border: Border.all(color: colorScheme.primary.withValues(alpha: 0.35)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                _exportAllSections
-                    ? Icons.check_box_rounded
-                    : Icons.check_box_outline_blank_rounded,
-                size: 14,
-                color: colorScheme.primary,
-              ),
+              Icon(_exportAllSections ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded, size: 14, color: colorScheme.primary),
               const SizedBox(width: 4),
               Text(
                 'Semua',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: colorScheme.primary,
-                ),
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colorScheme.primary),
               ),
             ],
           ),
@@ -547,23 +453,13 @@ class _ReportPageState extends State<ReportPage> {
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // SUB-HALAMAN 0: LAPORAN MUTASI STOK
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  Widget _buildStockMutationView(
-    BuildContext context,
-    AggregatedReportData data,
-    List<HistoryModel> rawFlows,
-  ) {
+  Widget _buildStockMutationView(BuildContext context, AggregatedReportData data, List<HistoryModel> rawFlows) {
     final colorScheme = Theme.of(context).colorScheme;
 
     final sortedMutations = List<StockMutationRow>.of(data.mutations);
     sortedMutations.sort((a, b) {
       final cmp = switch (_mutSort) {
-        _MutationSortBy.itemName => a.itemName.toLowerCase().compareTo(
-          b.itemName.toLowerCase(),
-        ),
+        _MutationSortBy.itemName => a.itemName.toLowerCase().compareTo(b.itemName.toLowerCase()),
         _MutationSortBy.incoming => a.incomingCount.compareTo(b.incomingCount),
         _MutationSortBy.outgoing => a.outgoingCount.compareTo(b.outgoingCount),
         _MutationSortBy.expiry => a.expiryCount.compareTo(b.expiryCount),
@@ -575,13 +471,9 @@ class _ReportPageState extends State<ReportPage> {
     final sortedFlows = List<HistoryModel>.of(rawFlows);
     sortedFlows.sort((a, b) {
       final cmp = switch (_flowSort) {
-        _FlowSortBy.date => a.flow.dateInitiated.compareTo(
-          b.flow.dateInitiated,
-        ),
+        _FlowSortBy.date => a.flow.dateInitiated.compareTo(b.flow.dateInitiated),
         _FlowSortBy.count => a.flow.count.compareTo(b.flow.count),
-        _FlowSortBy.type => a.flow.flowType.value.compareTo(
-          b.flow.flowType.value,
-        ),
+        _FlowSortBy.type => a.flow.flowType.value.compareTo(b.flow.flowType.value),
       };
       return _flowAsc ? cmp : -cmp;
     });
@@ -592,7 +484,6 @@ class _ReportPageState extends State<ReportPage> {
         _buildExportCard(data),
         const SizedBox(height: 12),
 
-        // 4 Ringkasan Mutasi KPI
         Row(
           children: [
             Expanded(
@@ -634,7 +525,6 @@ class _ReportPageState extends State<ReportPage> {
         ),
         const SizedBox(height: 12),
 
-        // Grafik Aliran Stok
         Card(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -644,17 +534,10 @@ class _ReportPageState extends State<ReportPage> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Tren Aliran Stok',
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                    Text('Tren Aliran Stok', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                     Text(
                       '${DateFormat('dd MMM').format(_from)} – ${DateFormat('dd MMM').format(_to)}',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: colorScheme.primary,
-                      ),
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colorScheme.primary),
                     ),
                   ],
                 ),
@@ -666,13 +549,7 @@ class _ReportPageState extends State<ReportPage> {
         ),
         const SizedBox(height: 18),
 
-        // Tabel Agregat Mutasi per Obat
-        Text(
-          'Tabel Agregat Mutasi per Obat',
-          style: Theme.of(
-            context,
-          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-        ),
+        Text('Tabel Agregat Mutasi per Obat', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         CategorizedSortBar<_MutationSortBy>(
           padding: EdgeInsets.zero,
@@ -691,10 +568,7 @@ class _ReportPageState extends State<ReportPage> {
         const SizedBox(height: 8),
 
         if (sortedMutations.isEmpty)
-          const _EmptyReportCard(
-            icon: Icons.swap_vert_rounded,
-            message: 'Belum ada mutasi stok pada periode ini.',
-          )
+          const _EmptyReportCard(icon: Icons.swap_vert_rounded, message: 'Belum ada mutasi stok pada periode ini.')
         else
           Card(
             child: SingleChildScrollView(
@@ -716,47 +590,21 @@ class _ReportPageState extends State<ReportPage> {
                 rows: sortedMutations.map((r) {
                   return DataRow(
                     cells: [
-                      DataCell(
-                        Text(
-                          '${r.itemName} (${r.unit})',
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
+                      DataCell(Text('${r.itemName} (${r.unit})', style: const TextStyle(fontWeight: FontWeight.w600))),
                       DataCell(
                         Text(
                           '+${r.incomingCount}',
-                          style: TextStyle(
-                            color: AppColors.safeFg(context),
-                            fontWeight: FontWeight.w600,
-                          ),
+                          style: TextStyle(color: AppColors.safeFg(context), fontWeight: FontWeight.w600),
                         ),
                       ),
-                      DataCell(
-                        Text(
-                          '-${r.outgoingCount}',
-                          style: TextStyle(color: AppColors.dangerFg(context)),
-                        ),
-                      ),
-                      DataCell(
-                        Text(
-                          '-${r.expiryCount}',
-                          style: TextStyle(color: AppColors.warningFg(context)),
-                        ),
-                      ),
+                      DataCell(Text('-${r.outgoingCount}', style: TextStyle(color: AppColors.dangerFg(context)))),
+                      DataCell(Text('-${r.expiryCount}', style: TextStyle(color: AppColors.warningFg(context)))),
                       DataCell(Text('${r.modificationCount}')),
-                      DataCell(
-                        Text(
-                          '${r.netChange >= 0 ? '+' : ''}${r.netChange}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
+                      DataCell(Text('${r.netChange >= 0 ? '+' : ''}${r.netChange}', style: const TextStyle(fontWeight: FontWeight.w700))),
                       DataCell(
                         ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 180),
-                          child: Text(
-                            r.sourcesSummary,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                          child: Text(r.sourcesSummary, overflow: TextOverflow.ellipsis),
                         ),
                       ),
                     ],
@@ -768,13 +616,7 @@ class _ReportPageState extends State<ReportPage> {
 
         const SizedBox(height: 20),
 
-        // Riwayat Transaksi Rinci
-        Text(
-          'Riwayat Transaksi (${sortedFlows.length})',
-          style: Theme.of(
-            context,
-          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-        ),
+        Text('Riwayat Transaksi (${sortedFlows.length})', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         CategorizedSortBar<_FlowSortBy>(
           padding: EdgeInsets.zero,
@@ -790,37 +632,21 @@ class _ReportPageState extends State<ReportPage> {
         ),
         const SizedBox(height: 8),
         if (sortedFlows.isEmpty)
-          const _EmptyReportCard(
-            icon: Icons.history,
-            message: 'Belum ada transaksi pada periode ini.',
-          )
+          const _EmptyReportCard(icon: Icons.history, message: 'Belum ada transaksi pada periode ini.')
         else
           ...sortedFlows.take(30).map((h) => _FlowTile(flow: h.flow)),
       ],
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // SUB-HALAMAN 1: LAPORAN KUALITAS OBAT & PEMASOK
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  Widget _buildItemQualityView(
-    BuildContext context,
-    AggregatedReportData data,
-  ) {
+  Widget _buildItemQualityView(BuildContext context, AggregatedReportData data) {
     final now = DateTime.now();
     int safeSku = 0, nearSku = 0, expSku = 0, lowSku = 0;
     for (final item in _items) {
-      final active = (_batchesByItem[item.id] ?? const [])
-          .where((b) => b.count > 0)
-          .toList();
+      final active = (_batchesByItem[item.id] ?? const []).where((b) => b.count > 0).toList();
       final total = active.fold<int>(0, (s, b) => s + b.count);
-      final hasExp = active.any(
-        (b) => ExpiryHelper.isExpired(b.expiryDate, now: now),
-      );
-      final hasNear = active.any(
-        (b) => ExpiryHelper.isNearExpiry(b.expiryDate, now: now),
-      );
+      final hasExp = active.any((b) => ExpiryHelper.isExpired(b.expiryDate, now: now));
+      final hasNear = active.any((b) => ExpiryHelper.isNearExpiry(b.expiryDate, now: now));
       if (hasExp) {
         expSku++;
       } else if (hasNear) {
@@ -835,18 +661,10 @@ class _ReportPageState extends State<ReportPage> {
     final sortedSup = List<SupplierQualityRow>.of(data.supplierQualities);
     sortedSup.sort((a, b) {
       final cmp = switch (_supQualSort) {
-        _SupplierQualitySortBy.avgShelfLife => a.avgShelfLifeDays.compareTo(
-          b.avgShelfLifeDays,
-        ),
-        _SupplierQualitySortBy.name => a.supplierName.toLowerCase().compareTo(
-          b.supplierName.toLowerCase(),
-        ),
-        _SupplierQualitySortBy.batchCount => a.batchCount.compareTo(
-          b.batchCount,
-        ),
-        _SupplierQualitySortBy.expired => a.expiredBatches.compareTo(
-          b.expiredBatches,
-        ),
+        _SupplierQualitySortBy.avgShelfLife => a.avgShelfLifeDays.compareTo(b.avgShelfLifeDays),
+        _SupplierQualitySortBy.name => a.supplierName.toLowerCase().compareTo(b.supplierName.toLowerCase()),
+        _SupplierQualitySortBy.batchCount => a.batchCount.compareTo(b.batchCount),
+        _SupplierQualitySortBy.expired => a.expiredBatches.compareTo(b.expiredBatches),
       };
       return _supQualAsc ? cmp : -cmp;
     });
@@ -855,15 +673,9 @@ class _ReportPageState extends State<ReportPage> {
     sortedItems.sort((a, b) {
       final cmp = switch (_itemQualSort) {
         _ItemQualitySortBy.status => a.status.index.compareTo(b.status.index),
-        _ItemQualitySortBy.name => a.itemName.toLowerCase().compareTo(
-          b.itemName.toLowerCase(),
-        ),
-        _ItemQualitySortBy.avgShelfLife => a.avgShelfLifeDays.compareTo(
-          b.avgShelfLifeDays,
-        ),
-        _ItemQualitySortBy.expiredUnits => a.expiredUnits.compareTo(
-          b.expiredUnits,
-        ),
+        _ItemQualitySortBy.name => a.itemName.toLowerCase().compareTo(b.itemName.toLowerCase()),
+        _ItemQualitySortBy.avgShelfLife => a.avgShelfLifeDays.compareTo(b.avgShelfLifeDays),
+        _ItemQualitySortBy.expiredUnits => a.expiredUnits.compareTo(b.expiredUnits),
       };
       return _itemQualAsc ? cmp : -cmp;
     });
@@ -874,7 +686,6 @@ class _ReportPageState extends State<ReportPage> {
         _buildExportCard(data),
         const SizedBox(height: 12),
 
-        // Benchmark Rata-rata Masa Simpan Pemasok (sesuai catatan Jevin)
         HeroBlueCard(
           padding: const EdgeInsets.all(18),
           child: Row(
@@ -883,87 +694,42 @@ class _ReportPageState extends State<ReportPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Rata-rata Masa Simpan Semua Pemasok',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        fontSize: 12,
-                      ),
-                    ),
+                    Text('Rata-rata Masa Simpan Semua Pemasok', style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 12)),
                     const SizedBox(height: 6),
                     Text(
                       '${data.overallAvgShelfLifeDays.round()} hari',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                      ),
+                      style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       'Batas Hampir Expired: ${ExpiryHelper.nearExpiryMonths} bulan sebelum kedaluwarsa',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        fontSize: 11,
-                      ),
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 11),
                     ),
                   ],
                 ),
               ),
               Container(
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.verified_rounded,
-                  color: Colors.white,
-                  size: 26,
-                ),
+                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(14)),
+                child: const Icon(Icons.verified_rounded, color: Colors.white, size: 26),
               ),
             ],
           ),
         ),
         const SizedBox(height: 12),
 
-        // Status Stok Donut
-        _StockStatusDonutCard(
-          totalSku: _items.length,
-          safe: safeSku,
-          nearExpiry: nearSku,
-          expired: expSku,
-          lowStock: lowSku,
-        ),
+        _StockStatusDonutCard(totalSku: _items.length, safe: safeSku, nearExpiry: nearSku, expired: expSku, lowStock: lowSku),
         const SizedBox(height: 18),
 
-        // Tabel Kualitas Batch Pemasok vs Rata-rata Umum
-        Text(
-          'Kualitas Batch per Pemasok (vs Rata-rata Umum)',
-          style: Theme.of(
-            context,
-          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-        ),
+        Text('Kualitas Batch per Pemasok (vs Rata-rata Umum)', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         CategorizedSortBar<_SupplierQualitySortBy>(
           padding: EdgeInsets.zero,
           options: const [
-            SortOption(
-              value: _SupplierQualitySortBy.avgShelfLife,
-              label: 'Rata2 Masa Simpan',
-            ),
-            SortOption(
-              value: _SupplierQualitySortBy.name,
-              label: 'Nama Pemasok',
-            ),
-            SortOption(
-              value: _SupplierQualitySortBy.batchCount,
-              label: 'Jumlah Batch',
-            ),
-            SortOption(
-              value: _SupplierQualitySortBy.expired,
-              label: 'Batch Expired',
-            ),
+            SortOption(value: _SupplierQualitySortBy.avgShelfLife, label: 'Rata2 Masa Simpan'),
+            SortOption(value: _SupplierQualitySortBy.name, label: 'Nama Pemasok'),
+            SortOption(value: _SupplierQualitySortBy.batchCount, label: 'Jumlah Batch'),
+            SortOption(value: _SupplierQualitySortBy.expired, label: 'Batch Expired'),
           ],
           selectedCategory: _supQualSort,
           ascending: _supQualAsc,
@@ -973,10 +739,7 @@ class _ReportPageState extends State<ReportPage> {
         const SizedBox(height: 8),
 
         if (sortedSup.isEmpty)
-          const _EmptyReportCard(
-            icon: Icons.local_shipping_outlined,
-            message: 'Belum ada data batch pemasok untuk dibandingkan.',
-          )
+          const _EmptyReportCard(icon: Icons.local_shipping_outlined, message: 'Belum ada data batch pemasok untuk dibandingkan.')
         else
           Card(
             child: SingleChildScrollView(
@@ -1010,37 +773,17 @@ class _ReportPageState extends State<ReportPage> {
 
                   return DataRow(
                     cells: [
-                      DataCell(
-                        Text(
-                          r.supplierName,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
+                      DataCell(Text(r.supplierName, style: const TextStyle(fontWeight: FontWeight.w600))),
                       DataCell(Text('${r.batchCount}')),
                       DataCell(Text('${r.avgShelfLifeDays.round()} hr')),
                       DataCell(
                         Text(
                           '${delta >= 0 ? '+' : ''}$delta hr',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: isGood
-                                ? AppColors.safeFg(context)
-                                : AppColors.dangerFg(context),
-                          ),
+                          style: TextStyle(fontWeight: FontWeight.w700, color: isGood ? AppColors.safeFg(context) : AppColors.dangerFg(context)),
                         ),
                       ),
-                      DataCell(
-                        Text(
-                          '${r.safeBatches} / ${r.nearExpiryBatches} / ${r.expiredBatches}',
-                        ),
-                      ),
-                      DataCell(
-                        StatusBadge(
-                          label: r.ratingLabel,
-                          foregroundColor: badgeFg,
-                          backgroundColor: badgeBg,
-                        ),
-                      ),
+                      DataCell(Text('${r.safeBatches} / ${r.nearExpiryBatches} / ${r.expiredBatches}')),
+                      DataCell(StatusBadge(label: r.ratingLabel, foregroundColor: badgeFg, backgroundColor: badgeBg)),
                     ],
                   );
                 }).toList(),
@@ -1050,30 +793,15 @@ class _ReportPageState extends State<ReportPage> {
 
         const SizedBox(height: 18),
 
-        // Tabel Kualitas Stok per Obat
-        Text(
-          'Tabel Kualitas Stok per Obat',
-          style: Theme.of(
-            context,
-          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-        ),
+        Text('Tabel Kualitas Stok per Obat', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         CategorizedSortBar<_ItemQualitySortBy>(
           padding: EdgeInsets.zero,
           options: const [
-            SortOption(
-              value: _ItemQualitySortBy.status,
-              label: 'Status Kualitas',
-            ),
+            SortOption(value: _ItemQualitySortBy.status, label: 'Status Kualitas'),
             SortOption(value: _ItemQualitySortBy.name, label: 'Nama Obat'),
-            SortOption(
-              value: _ItemQualitySortBy.avgShelfLife,
-              label: 'Masa Simpan',
-            ),
-            SortOption(
-              value: _ItemQualitySortBy.expiredUnits,
-              label: 'Unit Expired',
-            ),
+            SortOption(value: _ItemQualitySortBy.avgShelfLife, label: 'Masa Simpan'),
+            SortOption(value: _ItemQualitySortBy.expiredUnits, label: 'Unit Expired'),
           ],
           selectedCategory: _itemQualSort,
           ascending: _itemQualAsc,
@@ -1083,10 +811,7 @@ class _ReportPageState extends State<ReportPage> {
         const SizedBox(height: 8),
 
         if (sortedItems.isEmpty)
-          const _EmptyReportCard(
-            icon: Icons.medication_outlined,
-            message: 'Belum ada data obat.',
-          )
+          const _EmptyReportCard(icon: Icons.medication_outlined, message: 'Belum ada data obat.')
         else
           Card(
             child: SingleChildScrollView(
@@ -1106,63 +831,27 @@ class _ReportPageState extends State<ReportPage> {
                 ],
                 rows: sortedItems.map((r) {
                   final (label, fg, bg) = switch (r.status) {
-                    ExpiryStatus.safe => (
-                      'Aman',
-                      AppColors.safeFg(context),
-                      AppColors.safeBg(context),
-                    ),
-                    ExpiryStatus.nearExpiry => (
-                      'Hampir Exp',
-                      AppColors.warningFg(context),
-                      AppColors.warningBg(context),
-                    ),
-                    ExpiryStatus.expired => (
-                      'Expired',
-                      AppColors.dangerFg(context),
-                      AppColors.dangerBg(context),
-                    ),
+                    ExpiryStatus.safe => ('Aman', AppColors.safeFg(context), AppColors.safeBg(context)),
+                    ExpiryStatus.nearExpiry => ('Hampir Exp', AppColors.warningFg(context), AppColors.warningBg(context)),
+                    ExpiryStatus.expired => ('Expired', AppColors.dangerFg(context), AppColors.dangerBg(context)),
                   };
 
                   return DataRow(
                     cells: [
-                      DataCell(
-                        Text(
-                          r.itemName,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
+                      DataCell(Text(r.itemName, style: const TextStyle(fontWeight: FontWeight.w600))),
                       DataCell(Text('${r.safeUnits} ${r.unit}')),
-                      DataCell(
-                        Text(
-                          '${r.nearExpiryUnits}',
-                          style: TextStyle(
-                            color: r.nearExpiryUnits > 0
-                                ? AppColors.warningFg(context)
-                                : null,
-                          ),
-                        ),
-                      ),
+                      DataCell(Text('${r.nearExpiryUnits}', style: TextStyle(color: r.nearExpiryUnits > 0 ? AppColors.warningFg(context) : null))),
                       DataCell(
                         Text(
                           '${r.expiredUnits}',
                           style: TextStyle(
-                            color: r.expiredUnits > 0
-                                ? AppColors.dangerFg(context)
-                                : null,
-                            fontWeight: r.expiredUnits > 0
-                                ? FontWeight.w700
-                                : null,
+                            color: r.expiredUnits > 0 ? AppColors.dangerFg(context) : null,
+                            fontWeight: r.expiredUnits > 0 ? FontWeight.w700 : null,
                           ),
                         ),
                       ),
                       DataCell(Text('${r.avgShelfLifeDays.round()} hr')),
-                      DataCell(
-                        StatusBadge(
-                          label: label,
-                          foregroundColor: fg,
-                          backgroundColor: bg,
-                        ),
-                      ),
+                      DataCell(StatusBadge(label: label, foregroundColor: fg, backgroundColor: bg)),
                     ],
                   );
                 }).toList(),
@@ -1173,37 +862,20 @@ class _ReportPageState extends State<ReportPage> {
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // SUB-HALAMAN 2: LAPORAN LABA / RUGI KEDALUWARSA
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  Widget _buildProfitLossView(
-    BuildContext context,
-    AggregatedReportData data,
-  ) {
+  Widget _buildProfitLossView(BuildContext context, AggregatedReportData data) {
     final sorted = List<ExpiryProfitLossRow>.of(data.profitLossRows);
     sorted.sort((a, b) {
       final cmp = switch (_plSort) {
-        _ProfitLossSortBy.expiredLoss => a.expiredLossValue.compareTo(
-          b.expiredLossValue,
-        ),
+        _ProfitLossSortBy.expiredLoss => a.expiredLossValue.compareTo(b.expiredLossValue),
         _ProfitLossSortBy.atRisk => a.atRiskValue.compareTo(b.atRiskValue),
-        _ProfitLossSortBy.totalModal => a.totalPurchaseValue.compareTo(
-          b.totalPurchaseValue,
-        ),
-        _ProfitLossSortBy.name => a.itemName.toLowerCase().compareTo(
-          b.itemName.toLowerCase(),
-        ),
-        _ProfitLossSortBy.lossRatio => a.lossRatioPercent.compareTo(
-          b.lossRatioPercent,
-        ),
+        _ProfitLossSortBy.totalModal => a.totalPurchaseValue.compareTo(b.totalPurchaseValue),
+        _ProfitLossSortBy.name => a.itemName.toLowerCase().compareTo(b.itemName.toLowerCase()),
+        _ProfitLossSortBy.lossRatio => a.lossRatioPercent.compareTo(b.lossRatioPercent),
       };
       return _plAsc ? cmp : -cmp;
     });
 
-    final safePct = data.totalInvestment <= 0
-        ? 0.0
-        : (data.totalSafeValue / data.totalInvestment) * 100;
+    final safePct = data.totalInvestment <= 0 ? 0.0 : (data.totalSafeValue / data.totalInvestment) * 100;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -1211,27 +883,16 @@ class _ReportPageState extends State<ReportPage> {
         _buildExportCard(data),
         const SizedBox(height: 12),
 
-        // Hero Card: Total Modal Persediaan Aktif
         HeroBlueCard(
           padding: const EdgeInsets.all(18),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Total Modal Persediaan Aktif',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.85),
-                  fontSize: 13,
-                ),
-              ),
+              Text('Total Modal Persediaan Aktif', style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 13)),
               const SizedBox(height: 6),
               Text(
                 formatRupiah(data.totalInvestment),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 26,
-                  fontWeight: FontWeight.w800,
-                ),
+                style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 10),
               Divider(color: Colors.white.withValues(alpha: 0.2), height: 1),
@@ -1241,19 +902,11 @@ class _ReportPageState extends State<ReportPage> {
                 children: [
                   Text(
                     'Nilai Terjaga (Aman): ${formatRupiah(data.totalSafeValue)}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                    ),
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12),
                   ),
                   Text(
                     '${safePct.toStringAsFixed(1)}%',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12),
                   ),
                 ],
               ),
@@ -1262,7 +915,6 @@ class _ReportPageState extends State<ReportPage> {
         ),
         const SizedBox(height: 10),
 
-        // 2 Kartu Risiko & Kerugian Expired
         Row(
           children: [
             Expanded(
@@ -1271,40 +923,25 @@ class _ReportPageState extends State<ReportPage> {
                 decoration: BoxDecoration(
                   color: AppColors.dangerBg(context),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: AppColors.danger.withValues(alpha: 0.25),
-                  ),
+                  border: Border.all(color: AppColors.danger.withValues(alpha: 0.25)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Kerugian Expired',
-                      style: TextStyle(
-                        color: AppColors.dangerFg(context),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: TextStyle(color: AppColors.dangerFg(context), fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       formatRupiah(data.totalExpiredLoss),
-                      style: TextStyle(
-                        color: AppColors.dangerFg(context),
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
+                      style: TextStyle(color: AppColors.dangerFg(context), fontSize: 16, fontWeight: FontWeight.w800),
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
                     Text(
                       '${data.overallLossRatioPercent.toStringAsFixed(1)}% dari modal',
-                      style: TextStyle(
-                        color: AppColors.dangerFg(
-                          context,
-                        ).withValues(alpha: 0.85),
-                        fontSize: 11,
-                      ),
+                      style: TextStyle(color: AppColors.dangerFg(context).withValues(alpha: 0.85), fontSize: 11),
                     ),
                   ],
                 ),
@@ -1317,41 +954,23 @@ class _ReportPageState extends State<ReportPage> {
                 decoration: BoxDecoration(
                   color: AppColors.warningBg(context),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: AppColors.warning.withValues(alpha: 0.3),
-                  ),
+                  border: Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Risiko <= 3 Bulan',
-                      style: TextStyle(
-                        color: AppColors.warningFg(context),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: TextStyle(color: AppColors.warningFg(context), fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       formatRupiah(data.totalAtRiskValue),
-                      style: TextStyle(
-                        color: AppColors.warningFg(context),
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
+                      style: TextStyle(color: AppColors.warningFg(context), fontSize: 16, fontWeight: FontWeight.w800),
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      'Perlu prioritas FEFO',
-                      style: TextStyle(
-                        color: AppColors.warningFg(
-                          context,
-                        ).withValues(alpha: 0.85),
-                        fontSize: 11,
-                      ),
-                    ),
+                    Text('Perlu prioritas FEFO', style: TextStyle(color: AppColors.warningFg(context).withValues(alpha: 0.85), fontSize: 11)),
                   ],
                 ),
               ),
@@ -1361,33 +980,15 @@ class _ReportPageState extends State<ReportPage> {
 
         const SizedBox(height: 18),
 
-        // Tabel Agregat Laba/Rugi Kedaluwarsa per Obat
-        Text(
-          'Tabel Laba / Rugi Kedaluwarsa per Obat',
-          style: Theme.of(
-            context,
-          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-        ),
+        Text('Tabel Laba / Rugi Kedaluwarsa per Obat', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         CategorizedSortBar<_ProfitLossSortBy>(
           padding: EdgeInsets.zero,
           options: const [
-            SortOption(
-              value: _ProfitLossSortBy.expiredLoss,
-              label: 'Kerugian Expired',
-            ),
-            SortOption(
-              value: _ProfitLossSortBy.atRisk,
-              label: 'Risiko <=3 Bulan',
-            ),
-            SortOption(
-              value: _ProfitLossSortBy.totalModal,
-              label: 'Total Modal',
-            ),
-            SortOption(
-              value: _ProfitLossSortBy.lossRatio,
-              label: 'Persentase Rugi',
-            ),
+            SortOption(value: _ProfitLossSortBy.expiredLoss, label: 'Kerugian Expired'),
+            SortOption(value: _ProfitLossSortBy.atRisk, label: 'Risiko <=3 Bulan'),
+            SortOption(value: _ProfitLossSortBy.totalModal, label: 'Total Modal'),
+            SortOption(value: _ProfitLossSortBy.lossRatio, label: 'Persentase Rugi'),
             SortOption(value: _ProfitLossSortBy.name, label: 'Nama Obat'),
           ],
           selectedCategory: _plSort,
@@ -1398,10 +999,7 @@ class _ReportPageState extends State<ReportPage> {
         const SizedBox(height: 8),
 
         if (sorted.isEmpty)
-          const _EmptyReportCard(
-            icon: Icons.account_balance_wallet_outlined,
-            message: 'Belum ada data nilai persediaan obat.',
-          )
+          const _EmptyReportCard(icon: Icons.account_balance_wallet_outlined, message: 'Belum ada data nilai persediaan obat.')
         else
           Card(
             child: SingleChildScrollView(
@@ -1422,39 +1020,16 @@ class _ReportPageState extends State<ReportPage> {
                 rows: sorted.map((r) {
                   return DataRow(
                     cells: [
-                      DataCell(
-                        Text(
-                          r.itemName,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ),
+                      DataCell(Text(r.itemName, style: const TextStyle(fontWeight: FontWeight.w600))),
                       DataCell(Text(formatRupiah(r.totalPurchaseValue))),
-                      DataCell(
-                        Text(
-                          formatRupiah(r.safeValue),
-                          style: TextStyle(color: AppColors.safeFg(context)),
-                        ),
-                      ),
-                      DataCell(
-                        Text(
-                          formatRupiah(r.atRiskValue),
-                          style: TextStyle(
-                            color: r.atRiskValue > 0
-                                ? AppColors.warningFg(context)
-                                : null,
-                          ),
-                        ),
-                      ),
+                      DataCell(Text(formatRupiah(r.safeValue), style: TextStyle(color: AppColors.safeFg(context)))),
+                      DataCell(Text(formatRupiah(r.atRiskValue), style: TextStyle(color: r.atRiskValue > 0 ? AppColors.warningFg(context) : null))),
                       DataCell(
                         Text(
                           formatRupiah(r.expiredLossValue),
                           style: TextStyle(
-                            color: r.expiredLossValue > 0
-                                ? AppColors.dangerFg(context)
-                                : null,
-                            fontWeight: r.expiredLossValue > 0
-                                ? FontWeight.w700
-                                : null,
+                            color: r.expiredLossValue > 0 ? AppColors.dangerFg(context) : null,
+                            fontWeight: r.expiredLossValue > 0 ? FontWeight.w700 : null,
                           ),
                         ),
                       ),
@@ -1463,9 +1038,7 @@ class _ReportPageState extends State<ReportPage> {
                           '${r.lossRatioPercent.toStringAsFixed(1)}%',
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
-                            color: r.lossRatioPercent > 0
-                                ? AppColors.dangerFg(context)
-                                : AppColors.safeFg(context),
+                            color: r.lossRatioPercent > 0 ? AppColors.dangerFg(context) : AppColors.safeFg(context),
                           ),
                         ),
                       ),
@@ -1480,15 +1053,8 @@ class _ReportPageState extends State<ReportPage> {
   }
 }
 
-// ─────────────────────── Helper Widgets ──────────────────────────────────────
-
 class _CompactKpiTile extends StatelessWidget {
-  const _CompactKpiTile({
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.bg,
-  });
+  const _CompactKpiTile({required this.label, required this.value, required this.color, required this.bg});
 
   final String label;
   final String value;
@@ -1499,29 +1065,18 @@ class _CompactKpiTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(14),
-      ),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
       child: Column(
         children: [
           Text(
             value,
-            style: TextStyle(
-              color: color,
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-            ),
+            style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 13),
             overflow: TextOverflow.ellipsis,
           ),
           const SizedBox(height: 2),
           Text(
             label,
-            style: TextStyle(
-              color: color.withValues(alpha: 0.85),
-              fontSize: 10,
-              fontWeight: FontWeight.w600,
-            ),
+            style: TextStyle(color: color.withValues(alpha: 0.85), fontSize: 10, fontWeight: FontWeight.w600),
             overflow: TextOverflow.ellipsis,
           ),
         ],
@@ -1559,13 +1114,7 @@ class _EmptyReportCard extends StatelessWidget {
 }
 
 class _StockStatusDonutCard extends StatelessWidget {
-  const _StockStatusDonutCard({
-    required this.totalSku,
-    required this.safe,
-    required this.nearExpiry,
-    required this.expired,
-    required this.lowStock,
-  });
+  const _StockStatusDonutCard({required this.totalSku, required this.safe, required this.nearExpiry, required this.expired, required this.lowStock});
 
   final int totalSku;
   final int safe;
@@ -1579,41 +1128,11 @@ class _StockStatusDonutCard extends StatelessWidget {
     final safePct = totalSku == 0 ? 0 : ((safe / totalSku) * 100).round();
 
     final sections = <PieChartSectionData>[
-      if (safe > 0)
-        PieChartSectionData(
-          value: safe.toDouble(),
-          color: AppColors.safe,
-          radius: 16,
-          showTitle: false,
-        ),
-      if (nearExpiry > 0)
-        PieChartSectionData(
-          value: nearExpiry.toDouble(),
-          color: AppColors.warning,
-          radius: 16,
-          showTitle: false,
-        ),
-      if (expired > 0)
-        PieChartSectionData(
-          value: expired.toDouble(),
-          color: AppColors.danger,
-          radius: 16,
-          showTitle: false,
-        ),
-      if (lowStock > 0)
-        PieChartSectionData(
-          value: lowStock.toDouble(),
-          color: const Color(0xFFF97316),
-          radius: 16,
-          showTitle: false,
-        ),
-      if (totalSku == 0)
-        PieChartSectionData(
-          value: 1,
-          color: colorScheme.outline.withValues(alpha: 0.4),
-          radius: 16,
-          showTitle: false,
-        ),
+      if (safe > 0) PieChartSectionData(value: safe.toDouble(), color: AppColors.safe, radius: 16, showTitle: false),
+      if (nearExpiry > 0) PieChartSectionData(value: nearExpiry.toDouble(), color: AppColors.warning, radius: 16, showTitle: false),
+      if (expired > 0) PieChartSectionData(value: expired.toDouble(), color: AppColors.danger, radius: 16, showTitle: false),
+      if (lowStock > 0) PieChartSectionData(value: lowStock.toDouble(), color: const Color(0xFFF97316), radius: 16, showTitle: false),
+      if (totalSku == 0) PieChartSectionData(value: 1, color: colorScheme.outline.withValues(alpha: 0.4), radius: 16, showTitle: false),
     ];
 
     return Card(
@@ -1624,18 +1143,8 @@ class _StockStatusDonutCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Status Kualitas Stok',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                Text(
-                  '$totalSku SKU',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                Text('Status Kualitas Stok', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                Text('$totalSku SKU', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
               ],
             ),
             const SizedBox(height: 14),
@@ -1647,28 +1156,12 @@ class _StockStatusDonutCard extends StatelessWidget {
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      PieChart(
-                        PieChartData(
-                          sections: sections,
-                          centerSpaceRadius: 38,
-                          sectionsSpace: 2,
-                        ),
-                      ),
+                      PieChart(PieChartData(sections: sections, centerSpaceRadius: 38, sectionsSpace: 2)),
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            '$safePct%',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 18,
-                            ),
-                          ),
-                          Text(
-                            'Aman',
-                            style: Theme.of(context).textTheme.labelSmall
-                                ?.copyWith(color: colorScheme.onSurfaceVariant),
-                          ),
+                          Text('$safePct%', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
+                          Text('Aman', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant)),
                         ],
                       ),
                     ],
@@ -1680,21 +1173,11 @@ class _StockStatusDonutCard extends StatelessWidget {
                     children: [
                       _statusRow(context, AppColors.safe, 'Aman', safe),
                       const SizedBox(height: 8),
-                      _statusRow(
-                        context,
-                        AppColors.warning,
-                        'Hampir Exp (<=3 bln)',
-                        nearExpiry,
-                      ),
+                      _statusRow(context, AppColors.warning, 'Hampir Exp (<=3 bln)', nearExpiry),
                       const SizedBox(height: 8),
                       _statusRow(context, AppColors.danger, 'Expired', expired),
                       const SizedBox(height: 8),
-                      _statusRow(
-                        context,
-                        const Color(0xFFF97316),
-                        'Stok Kritis',
-                        lowStock,
-                      ),
+                      _statusRow(context, const Color(0xFFF97316), 'Stok Kritis', lowStock),
                     ],
                   ),
                 ),
@@ -1716,16 +1199,9 @@ class _StockStatusDonutCard extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall,
-            overflow: TextOverflow.ellipsis,
-          ),
+          child: Text(label, style: Theme.of(context).textTheme.bodySmall, overflow: TextOverflow.ellipsis),
         ),
-        Text(
-          '$count',
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
-        ),
+        Text('$count', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
       ],
     );
   }
@@ -1743,15 +1219,10 @@ class _StockFlowChart extends StatelessWidget {
     final Map<DateTime, int> outgoing = {};
 
     for (final h in flows) {
-      final d = DateTime(
-        h.flow.dateInitiated.year,
-        h.flow.dateInitiated.month,
-        h.flow.dateInitiated.day,
-      );
+      final d = DateTime(h.flow.dateInitiated.year, h.flow.dateInitiated.month, h.flow.dateInitiated.day);
       if (h.flow.flowType == FlowType.incoming) {
         incoming[d] = (incoming[d] ?? 0) + h.flow.count;
-      } else if (h.flow.flowType == FlowType.outgoing ||
-          h.flow.flowType == FlowType.expiry) {
+      } else if (h.flow.flowType == FlowType.outgoing || h.flow.flowType == FlowType.expiry) {
         outgoing[d] = (outgoing[d] ?? 0) + h.flow.count;
       }
     }
@@ -1762,10 +1233,7 @@ class _StockFlowChart extends StatelessWidget {
       return SizedBox(
         height: 140,
         child: Center(
-          child: Text(
-            'Belum ada data aliran stok pada periode ini.',
-            style: TextStyle(color: colorScheme.onSurfaceVariant),
-          ),
+          child: Text('Belum ada data aliran stok pada periode ini.', style: TextStyle(color: colorScheme.onSurfaceVariant)),
         ),
       );
     }
@@ -1787,25 +1255,16 @@ class _StockFlowChart extends StatelessWidget {
               gridData: FlGridData(
                 drawHorizontalLine: true,
                 drawVerticalLine: false,
-                getDrawingHorizontalLine: (_) => FlLine(
-                  color: colorScheme.outline.withValues(alpha: 0.35),
-                  strokeWidth: 1,
-                ),
+                getDrawingHorizontalLine: (_) => FlLine(color: colorScheme.outline.withValues(alpha: 0.35), strokeWidth: 1),
               ),
               titlesData: FlTitlesData(
-                rightTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: false),
-                ),
-                topTitles: const AxisTitles(
-                  sideTitles: SideTitles(showTitles: false),
-                ),
+                rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
                 bottomTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
                     reservedSize: 22,
-                    interval: allDays.length <= 7
-                        ? 1
-                        : (allDays.length / 5).ceilToDouble(),
+                    interval: allDays.length <= 7 ? 1 : (allDays.length / 5).ceilToDouble(),
                     getTitlesWidget: (val, meta) {
                       final idx = val.toInt();
                       if (idx < 0 || idx >= allDays.length) {
@@ -1813,10 +1272,7 @@ class _StockFlowChart extends StatelessWidget {
                       }
                       return Padding(
                         padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          DateFormat('dd/MM').format(allDays[idx]),
-                          style: const TextStyle(fontSize: 9),
-                        ),
+                        child: Text(DateFormat('dd/MM').format(allDays[idx]), style: const TextStyle(fontSize: 9)),
                       );
                     },
                   ),
@@ -1825,10 +1281,7 @@ class _StockFlowChart extends StatelessWidget {
                   sideTitles: SideTitles(
                     showTitles: true,
                     reservedSize: 30,
-                    getTitlesWidget: (val, _) => Text(
-                      '${val.toInt()}',
-                      style: const TextStyle(fontSize: 9),
-                    ),
+                    getTitlesWidget: (val, _) => Text('${val.toInt()}', style: const TextStyle(fontSize: 9)),
                   ),
                 ),
               ),
@@ -1840,10 +1293,7 @@ class _StockFlowChart extends StatelessWidget {
                   color: colorScheme.primary,
                   barWidth: 2.5,
                   dotData: const FlDotData(show: false),
-                  belowBarData: BarAreaData(
-                    show: true,
-                    color: colorScheme.primary.withValues(alpha: 0.12),
-                  ),
+                  belowBarData: BarAreaData(show: true, color: colorScheme.primary.withValues(alpha: 0.12)),
                 ),
                 LineChartBarData(
                   spots: outSpots,
@@ -1852,10 +1302,7 @@ class _StockFlowChart extends StatelessWidget {
                   barWidth: 2.5,
                   dotData: const FlDotData(show: false),
                   dashArray: [4, 4],
-                  belowBarData: BarAreaData(
-                    show: true,
-                    color: AppColors.danger.withValues(alpha: 0.08),
-                  ),
+                  belowBarData: BarAreaData(show: true, color: AppColors.danger.withValues(alpha: 0.08)),
                 ),
               ],
             ),
@@ -1904,57 +1351,27 @@ class _FlowTile extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
 
     final (IconData icon, Color fg, Color bg) = switch (flow.flowType) {
-      FlowType.incoming => (
-        Icons.arrow_downward_rounded,
-        AppColors.safeFg(context),
-        AppColors.safeBg(context),
-      ),
-      FlowType.outgoing => (
-        Icons.arrow_upward_rounded,
-        AppColors.dangerFg(context),
-        AppColors.dangerBg(context),
-      ),
-      FlowType.expiry => (
-        Icons.dangerous_outlined,
-        AppColors.warningFg(context),
-        AppColors.warningBg(context),
-      ),
-      FlowType.modification => (
-        Icons.tune_rounded,
-        colorScheme.primary,
-        AppColors.softBlueBg(context),
-      ),
+      FlowType.incoming => (Icons.arrow_downward_rounded, AppColors.safeFg(context), AppColors.safeBg(context)),
+      FlowType.outgoing => (Icons.arrow_upward_rounded, AppColors.dangerFg(context), AppColors.dangerBg(context)),
+      FlowType.expiry => (Icons.dangerous_outlined, AppColors.warningFg(context), AppColors.warningBg(context)),
+      FlowType.modification => (Icons.tune_rounded, colorScheme.primary, AppColors.softBlueBg(context)),
     };
 
-    final isDeduction =
-        flow.flowType == FlowType.outgoing || flow.flowType == FlowType.expiry;
+    final isDeduction = flow.flowType == FlowType.outgoing || flow.flowType == FlowType.expiry;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        leading: TintedIconBox(
-          icon: icon,
-          color: fg,
-          backgroundColor: bg,
-          size: 38,
-          iconSize: 18,
-        ),
-        title: Text(
-          flow.desc.isEmpty ? flow.flowType.label : flow.desc,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
+        leading: TintedIconBox(icon: icon, color: fg, backgroundColor: bg, size: 38, iconSize: 18),
+        title: Text(flow.desc.isEmpty ? flow.flowType.label : flow.desc, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
         subtitle: Text(
           '${flow.flowType.label}  •  ${DateFormat('dd MMM yyyy, HH:mm').format(flow.dateInitiated)}',
           style: const TextStyle(fontSize: 11),
         ),
         trailing: Text(
           '${isDeduction ? '-' : '+'}${formatNumber(flow.count)}',
-          style: TextStyle(
-            color: fg,
-            fontWeight: FontWeight.w800,
-            fontSize: 14,
-          ),
+          style: TextStyle(color: fg, fontWeight: FontWeight.w800, fontSize: 14),
         ),
       ),
     );

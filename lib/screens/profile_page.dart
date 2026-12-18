@@ -8,16 +8,8 @@ import 'package:pharmadex/services/notification_service.dart';
 import 'package:pharmadex/services/user_service.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 
-/// Setting – row 2 col 4 of rough_sketches.png
-/// Layout: profile card, toggle rows, interval/size dropdowns, test + logout btns
 class ProfilePage extends StatefulWidget {
-  const ProfilePage({
-    super.key,
-    required this.currentUser,
-    this.photoUrl,
-    this.authService,
-    this.userService,
-  });
+  const ProfilePage({super.key, required this.currentUser, this.photoUrl, this.authService, this.userService});
 
   final UserModel currentUser;
   final String? photoUrl;
@@ -51,19 +43,9 @@ class _ProfilePageState extends State<ProfilePage> {
     super.dispose();
   }
 
-  Future<void> _updatePreference({
-    bool? isDarkTheme,
-    int? uiSize,
-    bool? vibration,
-    int? reminderInterval,
-  }) async {
+  Future<void> _updatePreference({bool? isDarkTheme, int? uiSize, bool? vibration, int? reminderInterval}) async {
     final previous = _user;
-    final optimistic = _user.copyWith(
-      isDarkTheme: isDarkTheme,
-      uiSize: uiSize,
-      vibration: vibration,
-      reminderInterval: reminderInterval,
-    );
+    final optimistic = _user.copyWith(isDarkTheme: isDarkTheme, uiSize: uiSize, vibration: vibration, reminderInterval: reminderInterval);
 
     setState(() => _user = optimistic);
     MyApp.applyUserPreferences(optimistic);
@@ -80,9 +62,7 @@ class _ProfilePageState extends State<ProfilePage> {
       if (!mounted) return;
       setState(() => _user = previous);
       MyApp.applyUserPreferences(previous);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal menyimpan pengaturan: $e')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal menyimpan pengaturan: $e')));
     }
   }
 
@@ -95,15 +75,13 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final hasPhoto =
-        widget.photoUrl != null && widget.photoUrl!.trim().isNotEmpty;
+    final hasPhoto = widget.photoUrl != null && widget.photoUrl!.trim().isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Pengaturan')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          // ── Profile card (matching 08_pengaturan.png) ──────────────
           Card(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -112,15 +90,10 @@ class _ProfilePageState extends State<ProfilePage> {
                   CircleAvatar(
                     radius: 26,
                     backgroundColor: colorScheme.primary,
-                    foregroundImage:
-                        hasPhoto ? NetworkImage(widget.photoUrl!) : null,
+                    foregroundImage: hasPhoto ? NetworkImage(widget.photoUrl!) : null,
                     child: Text(
                       userInitials(_user.name),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
-                      ),
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16),
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -129,21 +102,13 @@ class _ProfilePageState extends State<ProfilePage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          _user.name.isEmpty
-                              ? 'Nama tidak tersedia'
-                              : _user.name,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16,
-                          ),
+                          _user.name.isEmpty ? 'Nama tidak tersedia' : _user.name,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          _user.contact.isEmpty
-                              ? _user.roleLabel
-                              : '${_user.roleLabel}  •  ${_user.contact}',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colorScheme.onSurfaceVariant),
+                          _user.contact.isEmpty ? _user.roleLabel : '${_user.roleLabel}  •  ${_user.contact}',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -155,31 +120,16 @@ class _ProfilePageState extends State<ProfilePage> {
 
           const SizedBox(height: 20),
 
-          Text(
-            'Preferensi Tampilan',
-            style: Theme.of(context)
-                .textTheme
-                .labelLarge
-                ?.copyWith(color: colorScheme.onSurfaceVariant),
-          ),
+          Text('Preferensi Tampilan', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: colorScheme.onSurfaceVariant)),
           const SizedBox(height: 6),
 
-          // ── Display settings ───────────────────────────────────────
           Card(
             child: Column(
               children: [
                 SwitchListTile(
-                  secondary: Icon(
-                    _user.isDarkTheme
-                        ? Icons.dark_mode
-                        : Icons.dark_mode_outlined,
-                  ),
+                  secondary: Icon(_user.isDarkTheme ? Icons.dark_mode : Icons.dark_mode_outlined),
                   title: const Text('Tema Gelap'),
-                  subtitle: Text(
-                    _user.isDarkTheme
-                        ? 'Aktif (Hitam-Biru)'
-                        : 'Nonaktif (Putih-Biru)',
-                  ),
+                  subtitle: Text(_user.isDarkTheme ? 'Aktif (Hitam-Biru)' : 'Nonaktif (Putih-Biru)'),
                   value: _user.isDarkTheme,
                   onChanged: (v) => _updatePreference(isDarkTheme: v),
                 ),
@@ -207,13 +157,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
           const SizedBox(height: 16),
 
-          Text(
-            'Preferensi Notifikasi',
-            style: Theme.of(context)
-                .textTheme
-                .labelLarge
-                ?.copyWith(color: colorScheme.onSurfaceVariant),
-          ),
+          Text('Preferensi Notifikasi', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: colorScheme.onSurfaceVariant)),
           const SizedBox(height: 6),
 
           Card(
@@ -230,15 +174,9 @@ class _ProfilePageState extends State<ProfilePage> {
                 ListTile(
                   leading: const Icon(Icons.alarm_outlined),
                   title: const Text('Interval Pengingat Kedaluwarsa'),
-                  subtitle: Text(
-                    'Setiap ${_user.reminderInterval} menit dari 00:00',
-                    style: const TextStyle(fontSize: 12),
-                  ),
+                  subtitle: Text('Setiap ${_user.reminderInterval} menit dari 00:00', style: const TextStyle(fontSize: 12)),
                   trailing: DropdownButton<int>(
-                    value: [15, 30, 60, 120, 240, 480]
-                            .contains(_user.reminderInterval)
-                        ? _user.reminderInterval
-                        : 60,
+                    value: [15, 30, 60, 120, 240, 480].contains(_user.reminderInterval) ? _user.reminderInterval : 60,
                     underline: const SizedBox.shrink(),
                     items: const [
                       DropdownMenuItem(value: 15, child: Text('15 mnt')),
@@ -274,11 +212,7 @@ class _ProfilePageState extends State<ProfilePage> {
           SizedBox(
             width: double.infinity,
             height: 48,
-            child: FilledButton.icon(
-              onPressed: _logout,
-              icon: const Icon(Icons.logout_rounded, size: 18),
-              label: const Text('Keluar'),
-            ),
+            child: FilledButton.icon(onPressed: _logout, icon: const Icon(Icons.logout_rounded, size: 18), label: const Text('Keluar')),
           ),
         ],
       ),

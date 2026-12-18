@@ -7,28 +7,20 @@ class BatchService {
   final FirebaseFirestore? _firestore;
   FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
 
-  CollectionReference<Map<String, dynamic>> _batches(String itemId) =>
-      _db.collection('items').doc(itemId).collection('batches');
+  CollectionReference<Map<String, dynamic>> _batches(String itemId) => _db.collection('items').doc(itemId).collection('batches');
 
-  /// Default: batch dengan count 0 tidak ditampilkan.
-  /// Diurutkan berdasarkan tanggal kedaluwarsa terdekat (FEFO).
-  Stream<List<BatchModel>> watchBatches(
-    String itemId, {
-    bool includeZeroCount = false,
-  }) {
+  Stream<List<BatchModel>> watchBatches(String itemId, {bool includeZeroCount = false}) {
     Query<Map<String, dynamic>> query = _batches(itemId);
     if (!includeZeroCount) {
       query = query.where('count', isGreaterThan: 0);
     }
     return query.snapshots().map((snapshot) {
-      final batches = snapshot.docs.map(BatchModel.fromFirestore).toList()
-        ..sort((a, b) => a.expiryDate.compareTo(b.expiryDate));
+      final batches = snapshot.docs.map(BatchModel.fromFirestore).toList()..sort((a, b) => a.expiryDate.compareTo(b.expiryDate));
       return batches;
     });
   }
 
-  Stream<List<BatchModel>> watchAllBatches(String itemId) =>
-      watchBatches(itemId, includeZeroCount: true);
+  Stream<List<BatchModel>> watchAllBatches(String itemId) => watchBatches(itemId, includeZeroCount: true);
 
   Future<BatchModel?> getBatch(String itemId, String batchId) async {
     final doc = await _batches(itemId).doc(batchId).get();
@@ -44,13 +36,7 @@ class BatchService {
     return ref.id;
   }
 
-  /// Untuk perubahan metadata batch. Perubahan count sebaiknya melalui
-  /// StockService agar riwayat stok selalu tercatat.
-  Future<void> updateBatchDetails(
-    String itemId,
-    String batchId,
-    Map<String, dynamic> changes,
-  ) async {
+  Future<void> updateBatchDetails(String itemId, String batchId, Map<String, dynamic> changes) async {
     if (changes.containsKey('count')) {
       throw ArgumentError('Ubah jumlah melalui StockService.');
     }
@@ -59,9 +45,6 @@ class BatchService {
 
   Future<int> getTotalStock(String itemId) async {
     final snapshot = await _batches(itemId).get();
-    return snapshot.docs.fold<int>(
-      0,
-      (total, doc) => total + ((doc.data()['count'] as num?)?.toInt() ?? 0),
-    );
+    return snapshot.docs.fold<int>(0, (total, doc) => total + ((doc.data()['count'] as num?)?.toInt() ?? 0));
   }
 }

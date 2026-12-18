@@ -17,14 +17,8 @@ import 'package:pharmadex/theme/app_colors.dart';
 import 'package:pharmadex/utils/expiry_helper.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 
-/// Beranda – ringkasan stok, peringatan kedaluwarsa, dan aktivitas hari ini.
 class HomePage extends StatefulWidget {
-  const HomePage({
-    super.key,
-    required this.currentUser,
-    this.onNavigateToStock,
-    this.onOpenScanner,
-  });
+  const HomePage({super.key, required this.currentUser, this.onNavigateToStock, this.onOpenScanner});
 
   final UserModel currentUser;
   final VoidCallback? onNavigateToStock;
@@ -75,9 +69,7 @@ class _HomePageState extends State<HomePage> {
 
   void _onItemsChanged(List<ItemModel> items) {
     final activeIds = items.map((i) => i.id).toSet();
-    final removedIds = _batchSubs.keys
-        .where((id) => !activeIds.contains(id))
-        .toList();
+    final removedIds = _batchSubs.keys.where((id) => !activeIds.contains(id)).toList();
     for (final id in removedIds) {
       _batchSubs.remove(id)?.cancel();
       _batchesByItem.remove(id);
@@ -85,9 +77,7 @@ class _HomePageState extends State<HomePage> {
 
     for (final item in items) {
       if (_batchSubs.containsKey(item.id)) continue;
-      _batchSubs[item.id] = _batchService.watchBatches(item.id).listen((
-        batches,
-      ) {
+      _batchSubs[item.id] = _batchService.watchBatches(item.id).listen((batches) {
         if (!mounted) return;
         setState(() => _batchesByItem[item.id] = batches);
       });
@@ -133,7 +123,6 @@ class _HomePageState extends State<HomePage> {
         final isBlindCount = configSnap.data?.isBlindCountActive ?? false;
         final hideCounts = isBlindCount && !widget.currentUser.isManager;
 
-        // Hitung metrik realtime dari seluruh item & batch
         int totalUnits = 0;
         int nearExpiryBatches = 0;
         int expiredBatches = 0;
@@ -152,113 +141,64 @@ class _HomePageState extends State<HomePage> {
             if (b.expiryDate.isBefore(now)) {
               expiredBatches++;
               if (!addedToAction) {
-                actionItems.add(
-                  _ActionItem(
-                    item: item,
-                    batch: b,
-                    total: itemTotal,
-                    severity: _ActionSeverity.expired,
-                  ),
-                );
+                actionItems.add(_ActionItem(item: item, batch: b, total: itemTotal, severity: _ActionSeverity.expired));
                 addedToAction = true;
               }
             } else if (!b.expiryDate.isAfter(soon)) {
               nearExpiryBatches++;
               if (!addedToAction) {
-                actionItems.add(
-                  _ActionItem(
-                    item: item,
-                    batch: b,
-                    total: itemTotal,
-                    severity: _ActionSeverity.nearExpiry,
-                  ),
-                );
+                actionItems.add(_ActionItem(item: item, batch: b, total: itemTotal, severity: _ActionSeverity.nearExpiry));
                 addedToAction = true;
               }
             }
           }
           if (!addedToAction && itemTotal < 10) {
             actionItems.add(
-              _ActionItem(
-                item: item,
-                batch: batches.isNotEmpty ? batches.first : null,
-                total: itemTotal,
-                severity: _ActionSeverity.lowStock,
-              ),
+              _ActionItem(item: item, batch: batches.isNotEmpty ? batches.first : null, total: itemTotal, severity: _ActionSeverity.lowStock),
             );
           }
         }
 
-        // Urutkan Perlu Tindakan: Expired -> Near Expiry -> Low Stock
         actionItems.sort((a, b) => a.severity.index.compareTo(b.severity.index));
 
-        // Stok masuk hari ini (khusus Manajer karena membaca koleksi history)
         final itemNames = {for (final i in _items) i.id: i};
         final todayIncoming = widget.currentUser.isManager
-            ? (_monthFlows
-                  .where(
-                    (h) =>
-                        h.flow.flowType == FlowType.incoming &&
-                        !h.flow.dateInitiated.isBefore(todayStart),
-                  )
-                  .toList()
-                ..sort(
-                  (a, b) =>
-                      b.flow.dateInitiated.compareTo(a.flow.dateInitiated),
-                ))
+            ? (_monthFlows.where((h) => h.flow.flowType == FlowType.incoming && !h.flow.dateInitiated.isBefore(todayStart)).toList()
+                ..sort((a, b) => b.flow.dateInitiated.compareTo(a.flow.dateInitiated)))
             : const <HistoryModel>[];
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            // ── Greeting Header ────────────────────────────────────────
             Text(
               '${_greeting()}, ${widget.currentUser.name.isEmpty ? 'Pengguna' : widget.currentUser.name}',
-              style: Theme.of(
-                context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 2),
             Text(
               '${widget.currentUser.roleLabel}  •  Pharmadex Apotek',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
 
-            // ── Blind-count notice ─────────────────────────────────────
             if (isBlindCount) ...[
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
                   color: AppColors.softBlueBg(context),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: colorScheme.primary.withValues(alpha: 0.25),
-                  ),
+                  border: Border.all(color: colorScheme.primary.withValues(alpha: 0.25)),
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.visibility_off_outlined,
-                      size: 18,
-                      color: colorScheme.primary,
-                    ),
+                    Icon(Icons.visibility_off_outlined, size: 18, color: colorScheme.primary),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         widget.currentUser.isManager
                             ? 'Mode hitung buta (Opname) aktif untuk karyawan.'
                             : 'Mode hitung buta aktif: jumlah stok sistem disembunyikan.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: colorScheme.primary,
-                          fontWeight: FontWeight.w500,
-                        ),
+                        style: TextStyle(fontSize: 12, color: colorScheme.primary, fontWeight: FontWeight.w500),
                       ),
                     ),
                   ],
@@ -267,7 +207,6 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 12),
             ],
 
-            // ── Blue Gradient Hero Card ────────────────────────────────
             HeroBlueCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -281,11 +220,7 @@ class _HomePageState extends State<HomePage> {
                           children: [
                             Text(
                               'Total Stok Obat',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.85),
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                              ),
+                              style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 13, fontWeight: FontWeight.w500),
                             ),
                             const SizedBox(height: 6),
                             Row(
@@ -294,21 +229,10 @@ class _HomePageState extends State<HomePage> {
                               children: [
                                 Text(
                                   hideCounts ? '•••' : formatNumber(totalUnits),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 32,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: -0.5,
-                                  ),
+                                  style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -0.5),
                                 ),
                                 const SizedBox(width: 6),
-                                Text(
-                                  'unit',
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.85),
-                                    fontSize: 14,
-                                  ),
-                                ),
+                                Text('unit', style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 14)),
                               ],
                             ),
                           ],
@@ -317,64 +241,36 @@ class _HomePageState extends State<HomePage> {
                       Container(
                         width: 44,
                         height: 44,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: const Icon(
-                          Icons.inventory_2_rounded,
-                          color: Colors.white,
-                          size: 22,
-                        ),
+                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(14)),
+                        child: const Icon(Icons.inventory_2_rounded, color: Colors.white, size: 22),
                       ),
                     ],
                   ),
                   const SizedBox(height: 14),
-                  Divider(
-                    color: Colors.white.withValues(alpha: 0.2),
-                    height: 1,
-                  ),
+                  Divider(color: Colors.white.withValues(alpha: 0.2), height: 1),
                   const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
                         '${_items.length} SKU aktif',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.9),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontSize: 13, fontWeight: FontWeight.w600),
                       ),
                       if (widget.onOpenScanner != null)
                         InkWell(
                           onTap: widget.onOpenScanner,
                           borderRadius: BorderRadius.circular(999),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(999)),
                             child: const Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  Icons.qr_code_scanner_rounded,
-                                  color: Colors.white,
-                                  size: 14,
-                                ),
+                                Icon(Icons.qr_code_scanner_rounded, color: Colors.white, size: 14),
                                 SizedBox(width: 6),
                                 Text(
                                   'Scan Barcode',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                  style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
                                 ),
                               ],
                             ),
@@ -388,7 +284,6 @@ class _HomePageState extends State<HomePage> {
 
             const SizedBox(height: 14),
 
-            // ── 3 Stat Cards Row ───────────────────────────────────────
             Row(
               children: [
                 Expanded(
@@ -423,7 +318,6 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
 
-            // ── Perlu Tindakan / Ringkasan Kondisi ─────────────────────
             if (_loadingItems) ...[
               const SizedBox(height: 24),
               const Center(child: CircularProgressIndicator()),
@@ -440,18 +334,11 @@ class _HomePageState extends State<HomePage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Perlu Tindakan',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  Text('Perlu Tindakan', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                   if (widget.onNavigateToStock != null)
                     TextButton(
                       onPressed: widget.onNavigateToStock,
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
+                      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
                       child: const Text('Lihat Semua ›'),
                     ),
                 ],
@@ -460,18 +347,9 @@ class _HomePageState extends State<HomePage> {
               Card(
                 child: Column(
                   children: [
-                    for (
-                      int i = 0;
-                      i < actionItems.length && i < 6;
-                      i++
-                    ) ...[
+                    for (int i = 0; i < actionItems.length && i < 6; i++) ...[
                       if (i > 0) const Divider(height: 1),
-                      _buildActionTile(
-                        context,
-                        actionItems[i],
-                        hideCounts: hideCounts,
-                        isBlindCount: isBlindCount,
-                      ),
+                      _buildActionTile(context, actionItems[i], hideCounts: hideCounts, isBlindCount: isBlindCount),
                     ],
                   ],
                 ),
@@ -492,12 +370,8 @@ class _HomePageState extends State<HomePage> {
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        _items.isEmpty
-                            ? 'Belum ada data obat terdaftar'
-                            : 'Semua stok dalam kondisi aman',
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        _items.isEmpty ? 'Belum ada data obat terdaftar' : 'Semua stok dalam kondisi aman',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -505,9 +379,7 @@ class _HomePageState extends State<HomePage> {
                             ? 'Tambahkan obat melalui tab Stok atau tombol Scan Barcode.'
                             : 'Tidak ada batch kedaluwarsa, hampir expired (<=3 bln), atau stok kritis.',
                         textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                       ),
                       if (widget.onNavigateToStock != null) ...[
                         const SizedBox(height: 12),
@@ -523,23 +395,15 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
 
-            // ── Stok Masuk Hari Ini Section (Manajer) ──────────────────
             if (todayIncoming.isNotEmpty) ...[
               const SizedBox(height: 20),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Stok Masuk Hari Ini',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  Text('Stok Masuk Hari Ini', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                   Text(
                     '${todayIncoming.length} transaksi',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -547,17 +411,9 @@ class _HomePageState extends State<HomePage> {
               Card(
                 child: Column(
                   children: [
-                    for (
-                      int i = 0;
-                      i < todayIncoming.length && i < 4;
-                      i++
-                    ) ...[
+                    for (int i = 0; i < todayIncoming.length && i < 4; i++) ...[
                       if (i > 0) const Divider(height: 1),
-                      _buildIncomingTile(
-                        context,
-                        todayIncoming[i],
-                        itemNames[todayIncoming[i].flow.itemId],
-                      ),
+                      _buildIncomingTile(context, todayIncoming[i], itemNames[todayIncoming[i].flow.itemId]),
                     ],
                   ],
                 ),
@@ -569,12 +425,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildActionTile(
-    BuildContext context,
-    _ActionItem entry, {
-    required bool hideCounts,
-    required bool isBlindCount,
-  }) {
+  Widget _buildActionTile(BuildContext context, _ActionItem entry, {required bool hideCounts, required bool isBlindCount}) {
     final now = DateTime.now();
     final Color iconColor;
     final Color iconBg;
@@ -615,59 +466,28 @@ class _HomePageState extends State<HomePage> {
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      leading: TintedIconBox(
-        icon: icon,
-        color: iconColor,
-        backgroundColor: iconBg,
-      ),
-      title: Text(
-        entry.item.name.isEmpty ? '(Tanpa Nama)' : entry.item.name,
-        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-      ),
+      leading: TintedIconBox(icon: icon, color: iconColor, backgroundColor: iconBg),
+      title: Text(entry.item.name.isEmpty ? '(Tanpa Nama)' : entry.item.name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
       subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-      trailing: StatusBadge(
-        label: badgeText,
-        foregroundColor: badgeFg,
-        backgroundColor: badgeBg,
-      ),
+      trailing: StatusBadge(label: badgeText, foregroundColor: badgeFg, backgroundColor: badgeBg),
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => DetailPage(
-            item: entry.item,
-            currentUser: widget.currentUser,
-            isBlindCountActive: isBlindCount,
-          ),
+          builder: (_) => DetailPage(item: entry.item, currentUser: widget.currentUser, isBlindCountActive: isBlindCount),
         ),
       ),
     );
   }
 
-  Widget _buildIncomingTile(
-    BuildContext context,
-    HistoryModel entry,
-    ItemModel? item,
-  ) {
+  Widget _buildIncomingTile(BuildContext context, HistoryModel entry, ItemModel? item) {
     final unit = (item?.unit.isNotEmpty ?? false) ? item!.unit : 'unit';
-    final name = (item?.name.isNotEmpty ?? false)
-        ? item!.name
-        : (entry.flow.desc.isNotEmpty ? entry.flow.desc : 'Obat');
+    final name = (item?.name.isNotEmpty ?? false) ? item!.name : (entry.flow.desc.isNotEmpty ? entry.flow.desc : 'Obat');
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      leading: TintedIconBox(
-        icon: Icons.south_west_rounded,
-        color: AppColors.safe,
-        backgroundColor: AppColors.safeBg(context),
-      ),
-      title: Text(
-        name,
-        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-      ),
-      subtitle: Text(
-        'Diterima ${DateFormat('HH:mm').format(entry.flow.dateInitiated)}',
-        style: const TextStyle(fontSize: 12),
-      ),
+      leading: TintedIconBox(icon: Icons.south_west_rounded, color: AppColors.safe, backgroundColor: AppColors.safeBg(context)),
+      title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+      subtitle: Text('Diterima ${DateFormat('HH:mm').format(entry.flow.dateInitiated)}', style: const TextStyle(fontSize: 12)),
       trailing: StatusBadge(
         label: '+${entry.flow.count} $unit',
         foregroundColor: AppColors.safeFg(context),
@@ -680,12 +500,7 @@ class _HomePageState extends State<HomePage> {
 enum _ActionSeverity { expired, nearExpiry, lowStock }
 
 class _ActionItem {
-  const _ActionItem({
-    required this.item,
-    required this.batch,
-    required this.total,
-    required this.severity,
-  });
+  const _ActionItem({required this.item, required this.batch, required this.total, required this.severity});
 
   final ItemModel item;
   final BatchModel? batch;
@@ -694,13 +509,7 @@ class _ActionItem {
 }
 
 class _MiniStatCard extends StatelessWidget {
-  const _MiniStatCard({
-    required this.icon,
-    required this.iconColor,
-    required this.iconBg,
-    required this.value,
-    required this.label,
-  });
+  const _MiniStatCard({required this.icon, required this.iconColor, required this.iconBg, required this.value, required this.label});
 
   final IconData icon;
   final Color iconColor;
@@ -717,29 +526,11 @@ class _MiniStatCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            TintedIconBox(
-              icon: icon,
-              color: iconColor,
-              backgroundColor: iconBg,
-              size: 36,
-              iconSize: 18,
-              radius: 10,
-            ),
+            TintedIconBox(icon: icon, color: iconColor, backgroundColor: iconBg, size: 36, iconSize: 18, radius: 10),
             const SizedBox(height: 12),
-            Text(
-              value,
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-            ),
+            Text(value, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 2),
-            Text(
-              label,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-                height: 1.25,
-              ),
-            ),
+            Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant, height: 1.25)),
           ],
         ),
       ),

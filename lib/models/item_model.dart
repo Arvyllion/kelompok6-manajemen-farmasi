@@ -1,14 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 class ItemModel {
-  const ItemModel({
-    required this.id,
-    required this.name,
-    required this.desc,
-    required this.package,
-    required this.unit,
-    this.barcode = '',
-  });
+  const ItemModel({required this.id, required this.name, required this.desc, required this.package, required this.unit, this.barcode = ''});
 
   final String id;
   final String name;
@@ -17,9 +10,7 @@ class ItemModel {
   final String unit;
   final String barcode;
 
-  factory ItemModel.fromFirestore(
-    DocumentSnapshot<Map<String, dynamic>> doc,
-  ) {
+  factory ItemModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? {};
     return ItemModel(
       id: doc.id,
@@ -31,21 +22,9 @@ class ItemModel {
     );
   }
 
-  Map<String, dynamic> toMap() => {
-    'name': name,
-    'desc': desc,
-    'package': package,
-    'unit': unit,
-    if (barcode.isNotEmpty) 'barcode': barcode,
-  };
+  Map<String, dynamic> toMap() => {'name': name, 'desc': desc, 'package': package, 'unit': unit, if (barcode.isNotEmpty) 'barcode': barcode};
 
-  ItemModel copyWith({
-    String? name,
-    String? desc,
-    String? package,
-    String? unit,
-    String? barcode,
-  }) => ItemModel(
+  ItemModel copyWith({String? name, String? desc, String? package, String? unit, String? barcode}) => ItemModel(
     id: id,
     name: name ?? this.name,
     desc: desc ?? this.desc,

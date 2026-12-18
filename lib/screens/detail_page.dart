@@ -19,15 +19,8 @@ import 'package:pharmadex/widgets/sort_bar.dart';
 
 enum _BatchSortBy { expiry, arrived, count, name }
 
-/// Detail Obat – terinspirasi langsung dari frame "Pharmadex Detail Obat" di Best Design.
-/// Realtime item, batch (FEFO + categorized sort), inline quick stock update, dan full koreksi manajer.
 class DetailPage extends StatefulWidget {
-  const DetailPage({
-    super.key,
-    required this.item,
-    required this.currentUser,
-    this.isBlindCountActive = false,
-  });
+  const DetailPage({super.key, required this.item, required this.currentUser, this.isBlindCountActive = false});
 
   final ItemModel item;
   final UserModel currentUser;
@@ -46,15 +39,10 @@ class _DetailPageState extends State<DetailPage> {
   final _configService = ConfigService();
   final _stockService = StockService();
 
-  late final Stream<ItemModel?> _itemStream = _itemService.watchItem(
-    widget.item.id,
-  );
-  late final Stream<GlobalConfigModel> _configStream = _configService
-      .watchConfig();
-  late final Stream<List<SupplierModel>> _suppliersStream = _supplierService
-      .watchSuppliers();
-  late final Stream<List<BatchModel>> _batchesStream = _batchService
-      .watchBatches(widget.item.id);
+  late final Stream<ItemModel?> _itemStream = _itemService.watchItem(widget.item.id);
+  late final Stream<GlobalConfigModel> _configStream = _configService.watchConfig();
+  late final Stream<List<SupplierModel>> _suppliersStream = _supplierService.watchSuppliers();
+  late final Stream<List<BatchModel>> _batchesStream = _batchService.watchBatches(widget.item.id);
 
   _BatchSortBy _sortBy = _BatchSortBy.expiry;
   bool _ascending = true;
@@ -72,9 +60,7 @@ class _DetailPageState extends State<DetailPage> {
         return StreamBuilder<GlobalConfigModel>(
           stream: _configStream,
           builder: (context, configSnap) {
-            final blindCount =
-                configSnap.data?.isBlindCountActive ??
-                widget.isBlindCountActive;
+            final blindCount = configSnap.data?.isBlindCountActive ?? widget.isBlindCountActive;
             final hideCounts = blindCount && !widget.currentUser.isManager;
 
             return StreamBuilder<List<SupplierModel>>(
@@ -97,13 +83,7 @@ class _DetailPageState extends State<DetailPage> {
                         itemBuilder: (_) => const [
                           PopupMenuItem(
                             value: 'info',
-                            child: Row(
-                              children: [
-                                Icon(Icons.info_outline, size: 20),
-                                SizedBox(width: 10),
-                                Text('Info Obat'),
-                              ],
-                            ),
+                            child: Row(children: [Icon(Icons.info_outline, size: 20), SizedBox(width: 10), Text('Info Obat')]),
                           ),
                         ],
                       ),
@@ -112,33 +92,19 @@ class _DetailPageState extends State<DetailPage> {
                   floatingActionButton: FloatingActionButton.extended(
                     icon: const Icon(Icons.add),
                     label: const Text('Tambah Batch'),
-                    onPressed: () =>
-                        _showAddBatchSheet(context, liveItem, suppliers),
+                    onPressed: () => _showAddBatchSheet(context, liveItem, suppliers),
                   ),
                   body: StreamBuilder<List<BatchModel>>(
                     stream: _batchesStream,
                     builder: (context, batchSnap) {
                       final rawBatches = batchSnap.data ?? const [];
-                      final total = rawBatches.fold<int>(
-                        0,
-                        (s, b) => s + b.count,
-                      );
-                      final totalValue = rawBatches.fold<int>(
-                        0,
-                        (s, b) => s + b.totalPurchasePrice,
-                      );
+                      final total = rawBatches.fold<int>(0, (s, b) => s + b.count);
+                      final totalValue = rawBatches.fold<int>(0, (s, b) => s + b.totalPurchasePrice);
                       final now = DateTime.now();
 
-                      final nearestBatch = rawBatches.isNotEmpty
-                          ? rawBatches.first
-                          : null;
-                      final hasExpired = rawBatches.any(
-                        (b) => ExpiryHelper.isExpired(b.expiryDate, now: now),
-                      );
-                      final hasNear = rawBatches.any(
-                        (b) =>
-                            ExpiryHelper.isNearExpiry(b.expiryDate, now: now),
-                      );
+                      final nearestBatch = rawBatches.isNotEmpty ? rawBatches.first : null;
+                      final hasExpired = rawBatches.any((b) => ExpiryHelper.isExpired(b.expiryDate, now: now));
+                      final hasNear = rawBatches.any((b) => ExpiryHelper.isNearExpiry(b.expiryDate, now: now));
                       final isLow = total < 10;
 
                       final Color accent;
@@ -167,7 +133,6 @@ class _DetailPageState extends State<DetailPage> {
                         statusLabel = 'Stok Aman';
                       }
 
-                      // Sort batches according to CategorizedSortBar
                       final sortedBatches = List<BatchModel>.of(rawBatches);
                       sortedBatches.sort((a, b) {
                         int cmp;
@@ -179,23 +144,17 @@ class _DetailPageState extends State<DetailPage> {
                           case _BatchSortBy.count:
                             cmp = a.count.compareTo(b.count);
                           case _BatchSortBy.name:
-                            cmp = a.name.toLowerCase().compareTo(
-                              b.name.toLowerCase(),
-                            );
+                            cmp = a.name.toLowerCase().compareTo(b.name.toLowerCase());
                         }
                         return _ascending ? cmp : -cmp;
                       });
 
                       final progressRatio = (total / 50).clamp(0.0, 1.0);
-                      final nearestSupplier = nearestBatch != null
-                          ? (supplierMap[nearestBatch.supplierId] ??
-                                nearestBatch.supplierId)
-                          : '';
+                      final nearestSupplier = nearestBatch != null ? (supplierMap[nearestBatch.supplierId] ?? nearestBatch.supplierId) : '';
 
                       return ListView(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
                         children: [
-                          // ── Item Header AccentCard (Best Design) ───────
                           AccentCard(
                             accentColor: accent,
                             padding: const EdgeInsets.all(16),
@@ -216,42 +175,21 @@ class _DetailPageState extends State<DetailPage> {
                                     const SizedBox(width: 14),
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
+                                        crossAxisAlignment: CrossAxisAlignment.start,
                                         children: [
-                                          Text(
-                                            liveItem.name,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleMedium
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w800,
-                                                ),
-                                          ),
+                                          Text(liveItem.name, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
                                           const SizedBox(height: 2),
                                           Text(
                                             [
-                                              if (liveItem.package.isNotEmpty)
-                                                liveItem.package,
-                                              if (liveItem.desc.isNotEmpty)
-                                                liveItem.desc,
+                                              if (liveItem.package.isNotEmpty) liveItem.package,
+                                              if (liveItem.desc.isNotEmpty) liveItem.desc,
                                             ].join(' • '),
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(
-                                                  color: colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
+                                            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                                             maxLines: 2,
                                             overflow: TextOverflow.ellipsis,
                                           ),
                                           const SizedBox(height: 8),
-                                          StatusBadge(
-                                            label: statusLabel,
-                                            foregroundColor: badgeFg,
-                                            backgroundColor: badgeBg,
-                                          ),
+                                          StatusBadge(label: statusLabel, foregroundColor: badgeFg, backgroundColor: badgeBg),
                                         ],
                                       ),
                                     ),
@@ -262,36 +200,22 @@ class _DetailPageState extends State<DetailPage> {
                                   const Divider(height: 1),
                                   const SizedBox(height: 10),
                                   Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
                                       Row(
                                         children: [
-                                          Icon(
-                                            Icons.local_shipping_outlined,
-                                            size: 15,
-                                            color: colorScheme.onSurfaceVariant,
-                                          ),
+                                          Icon(Icons.local_shipping_outlined, size: 15, color: colorScheme.onSurfaceVariant),
                                           const SizedBox(width: 6),
                                           Text(
                                             'Pemasok',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(
-                                                  color: colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
+                                            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                                           ),
                                         ],
                                       ),
                                       Flexible(
                                         child: Text(
                                           nearestSupplier,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 13,
-                                          ),
+                                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
@@ -304,64 +228,34 @@ class _DetailPageState extends State<DetailPage> {
 
                           const SizedBox(height: 12),
 
-                          // ── Stok Saat Ini Card (Best Design) ───────────
                           Card(
                             child: Padding(
                               padding: const EdgeInsets.all(16),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    'Stok Saat Ini',
-                                    style: Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(
-                                          color: colorScheme.onSurfaceVariant,
-                                        ),
-                                  ),
+                                  Text('Stok Saat Ini', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant)),
                                   const SizedBox(height: 4),
                                   Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.center,
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    crossAxisAlignment: CrossAxisAlignment.center,
                                     children: [
                                       Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.baseline,
+                                        crossAxisAlignment: CrossAxisAlignment.baseline,
                                         textBaseline: TextBaseline.alphabetic,
                                         children: [
                                           Text(
-                                            hideCounts
-                                                ? '•••'
-                                                : formatNumber(total),
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .headlineMedium
-                                                ?.copyWith(
-                                                  fontWeight: FontWeight.w800,
-                                                ),
+                                            hideCounts ? '•••' : formatNumber(total),
+                                            style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
                                           ),
                                           const SizedBox(width: 6),
-                                          Text(
-                                            unitLabel,
-                                            style: TextStyle(
-                                              color:
-                                                  colorScheme.onSurfaceVariant,
-                                              fontSize: 14,
-                                            ),
-                                          ),
+                                          Text(unitLabel, style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 14)),
                                         ],
                                       ),
                                       StatusBadge(
-                                        label: isLow
-                                            ? 'Stok Kritis'
-                                            : 'Stok Aman',
-                                        foregroundColor: isLow
-                                            ? AppColors.dangerFg(context)
-                                            : AppColors.safeFg(context),
-                                        backgroundColor: isLow
-                                            ? AppColors.dangerBg(context)
-                                            : AppColors.safeBg(context),
+                                        label: isLow ? 'Stok Kritis' : 'Stok Aman',
+                                        foregroundColor: isLow ? AppColors.dangerFg(context) : AppColors.safeFg(context),
+                                        backgroundColor: isLow ? AppColors.dangerBg(context) : AppColors.safeBg(context),
                                       ),
                                     ],
                                   ),
@@ -371,39 +265,21 @@ class _DetailPageState extends State<DetailPage> {
                                     child: LinearProgressIndicator(
                                       value: hideCounts ? 0.5 : progressRatio,
                                       minHeight: 7,
-                                      backgroundColor:
-                                          colorScheme.surfaceContainerHighest,
-                                      valueColor: AlwaysStoppedAnimation(
-                                        isLow
-                                            ? AppColors.danger
-                                            : AppColors.safe,
-                                      ),
+                                      backgroundColor: colorScheme.surfaceContainerHighest,
+                                      valueColor: AlwaysStoppedAnimation(isLow ? AppColors.danger : AppColors.safe),
                                     ),
                                   ),
                                   const SizedBox(height: 8),
                                   Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
                                       Text(
                                         '${rawBatches.length} batch aktif',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall
-                                            ?.copyWith(
-                                              color:
-                                                  colorScheme.onSurfaceVariant,
-                                            ),
+                                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                                       ),
                                       Text(
-                                        hideCounts
-                                            ? 'Mode Hitung Buta'
-                                            : formatRupiah(totalValue),
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: colorScheme.primary,
-                                        ),
+                                        hideCounts ? 'Mode Hitung Buta' : formatRupiah(totalValue),
+                                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: colorScheme.primary),
                                       ),
                                     ],
                                   ),
@@ -414,7 +290,6 @@ class _DetailPageState extends State<DetailPage> {
 
                           const SizedBox(height: 12),
 
-                          // ── 2x2 Info Grid ──────────────────────────────
                           Row(
                             children: [
                               Expanded(
@@ -424,12 +299,7 @@ class _DetailPageState extends State<DetailPage> {
                                   value: nearestBatch == null
                                       ? '-'
                                       : (nearestBatch.name.isEmpty
-                                            ? nearestBatch.id.substring(
-                                                0,
-                                                nearestBatch.id.length < 8
-                                                    ? nearestBatch.id.length
-                                                    : 8,
-                                              )
+                                            ? nearestBatch.id.substring(0, nearestBatch.id.length < 8 ? nearestBatch.id.length : 8)
                                             : nearestBatch.name),
                                 ),
                               ),
@@ -438,17 +308,8 @@ class _DetailPageState extends State<DetailPage> {
                                 child: _InfoMiniTile(
                                   icon: Icons.calendar_today_outlined,
                                   label: 'Tanggal Expired',
-                                  value: nearestBatch == null
-                                      ? '-'
-                                      : DetailPage.formatDate(
-                                          nearestBatch.expiryDate,
-                                        ),
-                                  subtext: nearestBatch == null
-                                      ? null
-                                      : _expirySubtext(
-                                          nearestBatch.expiryDate,
-                                          now,
-                                        ),
+                                  value: nearestBatch == null ? '-' : DetailPage.formatDate(nearestBatch.expiryDate),
+                                  subtext: nearestBatch == null ? null : _expirySubtext(nearestBatch.expiryDate, now),
                                   subtextColor: hasExpired
                                       ? AppColors.danger
                                       : hasNear
@@ -459,14 +320,9 @@ class _DetailPageState extends State<DetailPage> {
                             ],
                           ),
 
-                          // ── Inline Quick "Update Stok" Card ────────────
                           if (rawBatches.isNotEmpty) ...[
                             const SizedBox(height: 18),
-                            Text(
-                              'Update Stok Cepat',
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                            ),
+                            Text('Update Stok Cepat', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                             const SizedBox(height: 8),
                             _QuickStockUpdateCard(
                               item: liveItem,
@@ -480,50 +336,26 @@ class _DetailPageState extends State<DetailPage> {
 
                           const SizedBox(height: 20),
 
-                          // ── Batch list header + CategorizedSortBar ─────
-                          Text(
-                            'Daftar Batch Aktif',
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
+                          Text('Daftar Batch Aktif', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                           const SizedBox(height: 6),
                           CategorizedSortBar<_BatchSortBy>(
                             padding: EdgeInsets.zero,
                             options: const [
-                              SortOption(
-                                value: _BatchSortBy.expiry,
-                                label: 'Tanggal Expired',
-                              ),
-                              SortOption(
-                                value: _BatchSortBy.arrived,
-                                label: 'Tanggal Masuk',
-                              ),
-                              SortOption(
-                                value: _BatchSortBy.count,
-                                label: 'Jumlah Stok',
-                              ),
-                              SortOption(
-                                value: _BatchSortBy.name,
-                                label: 'Nama Batch',
-                              ),
+                              SortOption(value: _BatchSortBy.expiry, label: 'Tanggal Expired'),
+                              SortOption(value: _BatchSortBy.arrived, label: 'Tanggal Masuk'),
+                              SortOption(value: _BatchSortBy.count, label: 'Jumlah Stok'),
+                              SortOption(value: _BatchSortBy.name, label: 'Nama Batch'),
                             ],
                             selectedCategory: _sortBy,
                             ascending: _ascending,
-                            onCategoryChanged: (v) =>
-                                setState(() => _sortBy = v),
-                            onDirectionChanged: (asc) =>
-                                setState(() => _ascending = asc),
+                            onCategoryChanged: (v) => setState(() => _sortBy = v),
+                            onDirectionChanged: (asc) => setState(() => _ascending = asc),
                           ),
                           const SizedBox(height: 8),
 
-                          if (batchSnap.connectionState ==
-                                  ConnectionState.waiting &&
-                              !batchSnap.hasData)
+                          if (batchSnap.connectionState == ConnectionState.waiting && !batchSnap.hasData)
                             const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(24),
-                                child: CircularProgressIndicator(),
-                              ),
+                              child: Padding(padding: EdgeInsets.all(24), child: CircularProgressIndicator()),
                             )
                           else if (batchSnap.hasError)
                             Text('Gagal memuat batch: ${batchSnap.error}')
@@ -533,24 +365,16 @@ class _DetailPageState extends State<DetailPage> {
                                 padding: const EdgeInsets.all(20),
                                 child: Column(
                                   children: [
-                                    Icon(
-                                      Icons.inventory_2_outlined,
-                                      size: 40,
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
+                                    Icon(Icons.inventory_2_outlined, size: 40, color: colorScheme.onSurfaceVariant),
                                     const SizedBox(height: 8),
-                                    const Text(
-                                      'Belum ada batch aktif (stok > 0).',
-                                    ),
+                                    const Text('Belum ada batch aktif (stok > 0).'),
                                   ],
                                 ),
                               ),
                             )
                           else
                             ...sortedBatches.map((batch) {
-                              final supName =
-                                  supplierMap[batch.supplierId] ??
-                                  batch.supplierId;
+                              final supName = supplierMap[batch.supplierId] ?? batch.supplierId;
                               return _BatchCard(
                                 batch: batch,
                                 unitLabel: unitLabel,
@@ -596,46 +420,26 @@ class _DetailPageState extends State<DetailPage> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Kemasan: ${liveItem.package.isEmpty ? '-' : liveItem.package}',
-            ),
+            Text('Kemasan: ${liveItem.package.isEmpty ? '-' : liveItem.package}'),
             const SizedBox(height: 6),
             Text('Satuan: $unit'),
             const SizedBox(height: 6),
-            Text(
-              'Barcode: ${liveItem.barcode.isEmpty ? '-' : liveItem.barcode}',
-            ),
+            Text('Barcode: ${liveItem.barcode.isEmpty ? '-' : liveItem.barcode}'),
             const SizedBox(height: 6),
             Text('Deskripsi: ${liveItem.desc.isEmpty ? '-' : liveItem.desc}'),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Tutup'),
-          ),
-        ],
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Tutup'))],
       ),
     );
   }
 
-  void _showAddBatchSheet(
-    BuildContext context,
-    ItemModel liveItem,
-    List<SupplierModel> suppliers,
-  ) {
+  void _showAddBatchSheet(BuildContext context, ItemModel liveItem, List<SupplierModel> suppliers) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => _AddBatchSheet(
-        item: liveItem,
-        currentUser: widget.currentUser,
-        stockService: _stockService,
-        suppliers: suppliers,
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _AddBatchSheet(item: liveItem, currentUser: widget.currentUser, stockService: _stockService, suppliers: suppliers),
     );
   }
 
@@ -651,9 +455,7 @@ class _DetailPageState extends State<DetailPage> {
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
         builder: (_) => BatchCorrectionSheet(
           itemService: _itemService,
           batchService: _batchService,
@@ -669,20 +471,13 @@ class _DetailPageState extends State<DetailPage> {
 
     final result = await showDialog<_BatchActionResult>(
       context: context,
-      builder: (_) => _BatchActionDialog(
-        action: action,
-        batch: batch,
-        unitLabel: unitLabel,
-        hideCounts: hideCounts,
-      ),
+      builder: (_) => _BatchActionDialog(action: action, batch: batch, unitLabel: unitLabel, hideCounts: hideCounts),
     );
 
     if (result == null || !context.mounted) return;
 
     if (result.quantity <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Jumlah harus lebih dari 0.')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Jumlah harus lebih dari 0.')));
       return;
     }
 
@@ -721,30 +516,18 @@ class _DetailPageState extends State<DetailPage> {
       }
 
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Stok batch berhasil diperbarui.')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Stok batch berhasil diperbarui.')));
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal memperbarui stok: $e')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal memperbarui stok: $e')));
       }
     }
   }
 }
 
-// ─────────────────────── Info Mini Tile ─────────────────────────────────────
-
 class _InfoMiniTile extends StatelessWidget {
-  const _InfoMiniTile({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.subtext,
-    this.subtextColor,
-  });
+  const _InfoMiniTile({required this.icon, required this.label, required this.value, this.subtext, this.subtextColor});
 
   final IconData icon;
   final String label;
@@ -768,9 +551,7 @@ class _InfoMiniTile extends StatelessWidget {
                 Flexible(
                   child: Text(
                     label,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
@@ -786,11 +567,7 @@ class _InfoMiniTile extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 subtext!,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: subtextColor ?? colorScheme.onSurfaceVariant,
-                ),
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: subtextColor ?? colorScheme.onSurfaceVariant),
               ),
             ],
           ],
@@ -799,8 +576,6 @@ class _InfoMiniTile extends StatelessWidget {
     );
   }
 }
-
-// ─────────────────────── Inline Quick Stock Update Card ─────────────────────
 
 enum _QuickFlowMode { incoming, outgoing, expiry }
 
@@ -900,15 +675,11 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
       if (mounted) {
         _noteCtrl.clear();
         setState(() => _submitted = false);
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Perubahan stok berhasil disimpan.')),
-        );
+        messenger.showSnackBar(const SnackBar(content: Text('Perubahan stok berhasil disimpan.')));
       }
     } catch (e) {
       if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('Gagal memperbarui stok: $e')),
-        );
+        messenger.showSnackBar(SnackBar(content: Text('Gagal memperbarui stok: $e')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -920,28 +691,20 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
     final colorScheme = Theme.of(context).colorScheme;
     final batch = _activeBatch;
     final qty = int.tryParse(_qtyCtrl.text.trim()) ?? 0;
-    final projected = _mode == _QuickFlowMode.incoming
-        ? batch.count + qty
-        : batch.count - qty;
+    final projected = _mode == _QuickFlowMode.incoming ? batch.count + qty : batch.count - qty;
 
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Form(
           key: _formKey,
-          autovalidateMode: _submitted
-              ? AutovalidateMode.onUserInteraction
-              : AutovalidateMode.disabled,
+          autovalidateMode: _submitted ? AutovalidateMode.onUserInteraction : AutovalidateMode.disabled,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Segmented 3-tab selector (Best Design Update Stok)
               Container(
                 padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                decoration: BoxDecoration(color: colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
                 child: Row(
                   children: [
                     _modeTab('Stok Masuk', _QuickFlowMode.incoming),
@@ -952,24 +715,18 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
               ),
               const SizedBox(height: 12),
 
-              // Pilih Batch
               DropdownButtonFormField<String>(
                 key: ValueKey('quick_batch_${batch.id}'),
                 initialValue: batch.id,
                 isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'Batch Target',
-                  isDense: true,
-                ),
+                decoration: const InputDecoration(labelText: 'Batch Target', isDense: true),
                 items: widget.batches.map((b) {
                   final label = b.name.isEmpty ? b.id : b.name;
                   final exp = DateFormat('dd/MM/yy').format(b.expiryDate);
                   return DropdownMenuItem(
                     value: b.id,
                     child: Text(
-                      widget.hideCounts
-                          ? '$label • Exp: $exp'
-                          : '$label (${b.count} ${widget.unitLabel} • Exp: $exp)',
+                      widget.hideCounts ? '$label • Exp: $exp' : '$label (${b.count} ${widget.unitLabel} • Exp: $exp)',
                       overflow: TextOverflow.ellipsis,
                     ),
                   );
@@ -981,23 +738,14 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
               ),
               const SizedBox(height: 12),
 
-              // Stepper Row (- [ 20 ] +) matching 3_detail_obat.png
-              Text(
-                'Jumlah (${widget.unitLabel}) *',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
+              Text('Jumlah (${widget.unitLabel}) *', style: Theme.of(context).textTheme.labelMedium?.copyWith(color: colorScheme.onSurfaceVariant)),
               const SizedBox(height: 6),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   OutlinedButton(
                     onPressed: () => _step(-1),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(44, 44),
-                      padding: EdgeInsets.zero,
-                    ),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(44, 44), padding: EdgeInsets.zero),
                     child: const Icon(Icons.remove),
                   ),
                   const SizedBox(width: 10),
@@ -1006,28 +754,18 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
                       controller: _qtyCtrl,
                       keyboardType: TextInputType.number,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                       onChanged: (_) => setState(() {}),
                       validator: (v) => _mode == _QuickFlowMode.incoming
                           ? FormValidators.positiveInt(v, fieldName: 'Jumlah')
-                          : FormValidators.stockOutInt(
-                              v,
-                              available: batch.count,
-                              hideCounts: widget.hideCounts,
-                            ),
+                          : FormValidators.stockOutInt(v, available: batch.count, hideCounts: widget.hideCounts),
                       decoration: const InputDecoration(isDense: true),
                     ),
                   ),
                   const SizedBox(width: 10),
                   FilledButton(
                     onPressed: () => _step(1),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(44, 44),
-                      padding: EdgeInsets.zero,
-                    ),
+                    style: FilledButton.styleFrom(minimumSize: const Size(44, 44), padding: EdgeInsets.zero),
                     child: const Icon(Icons.add),
                   ),
                 ],
@@ -1036,43 +774,22 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
                 const SizedBox(height: 6),
                 Text(
                   'Stok batch setelah update: ${projected < 0 ? 0 : projected} ${widget.unitLabel}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: projected < 0
-                        ? AppColors.danger
-                        : AppColors.safeFg(context),
-                  ),
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: projected < 0 ? AppColors.danger : AppColors.safeFg(context)),
                 ),
               ],
               const SizedBox(height: 12),
 
-              // Tanggal Transaksi
               DatePickerFormField(
                 value: _txDate,
                 labelText: 'Tanggal Transaksi',
                 displayText: DateFormat('dd/MM/yyyy').format(_txDate),
                 icon: Icons.calendar_month_outlined,
-                validator: (_) => FormValidators.dateNotInFuture(
-                  _txDate,
-                  fieldName: 'Tanggal transaksi',
-                ),
+                validator: (_) => FormValidators.dateNotInFuture(_txDate, fieldName: 'Tanggal transaksi'),
                 onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: _txDate,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2100),
-                  );
+                  final picked = await showDatePicker(context: context, initialDate: _txDate, firstDate: DateTime(2020), lastDate: DateTime(2100));
                   if (picked != null && mounted) {
                     setState(() {
-                      _txDate = DateTime(
-                        picked.year,
-                        picked.month,
-                        picked.day,
-                        _txDate.hour,
-                        _txDate.minute,
-                      );
+                      _txDate = DateTime(picked.year, picked.month, picked.day, _txDate.hour, _txDate.minute);
                     });
                     if (_submitted) _formKey.currentState?.validate();
                   }
@@ -1080,14 +797,9 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
               ),
               const SizedBox(height: 10),
 
-              // Catatan opsional
               TextFormField(
                 controller: _noteCtrl,
-                validator: (v) => FormValidators.optionalText(
-                  v,
-                  fieldName: 'Catatan',
-                  maxLength: 200,
-                ),
+                validator: (v) => FormValidators.optionalText(v, fieldName: 'Catatan', maxLength: 200),
                 decoration: const InputDecoration(
                   hintText: 'Tulis catatan perubahan stok (opsional)',
                   prefixIcon: Icon(Icons.edit_note_rounded, size: 20),
@@ -1101,14 +813,7 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
                 child: FilledButton.icon(
                   onPressed: _saving ? null : _submit,
                   icon: _saving
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
+                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                       : const Icon(Icons.check_rounded, size: 18),
                   label: const Text('Simpan Perubahan'),
                 ),
@@ -1132,18 +837,11 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
         },
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 9),
-          decoration: BoxDecoration(
-            color: selected ? colorScheme.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
-          ),
+          decoration: BoxDecoration(color: selected ? colorScheme.primary : Colors.transparent, borderRadius: BorderRadius.circular(9)),
           alignment: Alignment.center,
           child: Text(
             label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: selected ? Colors.white : colorScheme.onSurfaceVariant,
-            ),
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: selected ? Colors.white : colorScheme.onSurfaceVariant),
             overflow: TextOverflow.ellipsis,
           ),
         ),
@@ -1152,16 +850,10 @@ class _QuickStockUpdateCardState extends State<_QuickStockUpdateCard> {
   }
 }
 
-// ─────────────────────── Batch Action Dialog ────────────────────────────────
-
 enum _BatchAction { receive, issue, expiry, correct }
 
 class _BatchActionResult {
-  const _BatchActionResult({
-    required this.quantity,
-    required this.note,
-    required this.dateInitiated,
-  });
+  const _BatchActionResult({required this.quantity, required this.note, required this.dateInitiated});
 
   final int quantity;
   final String note;
@@ -1169,12 +861,7 @@ class _BatchActionResult {
 }
 
 class _BatchActionDialog extends StatefulWidget {
-  const _BatchActionDialog({
-    required this.action,
-    required this.batch,
-    required this.unitLabel,
-    required this.hideCounts,
-  });
+  const _BatchActionDialog({required this.action, required this.batch, required this.unitLabel, required this.hideCounts});
 
   final _BatchAction action;
   final BatchModel batch;
@@ -1200,21 +887,10 @@ class _BatchActionDialogState extends State<_BatchActionDialog> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _dateInitiated,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(2100),
-    );
+    final picked = await showDatePicker(context: context, initialDate: _dateInitiated, firstDate: DateTime(2020), lastDate: DateTime(2100));
     if (picked != null && mounted) {
       setState(() {
-        _dateInitiated = DateTime(
-          picked.year,
-          picked.month,
-          picked.day,
-          _dateInitiated.hour,
-          _dateInitiated.minute,
-        );
+        _dateInitiated = DateTime(picked.year, picked.month, picked.day, _dateInitiated.hour, _dateInitiated.minute);
       });
       if (_submitted) _formKey.currentState?.validate();
     }
@@ -1223,14 +899,7 @@ class _BatchActionDialogState extends State<_BatchActionDialog> {
   void _submit() {
     setState(() => _submitted = true);
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    Navigator.pop(
-      context,
-      _BatchActionResult(
-        quantity: int.parse(_qtyCtrl.text.trim()),
-        note: _descCtrl.text.trim(),
-        dateInitiated: _dateInitiated,
-      ),
-    );
+    Navigator.pop(context, _BatchActionResult(quantity: int.parse(_qtyCtrl.text.trim()), note: _descCtrl.text.trim(), dateInitiated: _dateInitiated));
   }
 
   @override
@@ -1248,46 +917,23 @@ class _BatchActionDialogState extends State<_BatchActionDialog> {
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
-          autovalidateMode: _submitted
-              ? AutovalidateMode.onUserInteraction
-              : AutovalidateMode.disabled,
+          autovalidateMode: _submitted ? AutovalidateMode.onUserInteraction : AutovalidateMode.disabled,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Batch: ${widget.batch.name.isEmpty ? widget.batch.id : widget.batch.name}',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              if (!widget.hideCounts) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'Stok saat ini: ${widget.batch.count} ${widget.unitLabel}',
-                ),
-              ],
+              Text('Batch: ${widget.batch.name.isEmpty ? widget.batch.id : widget.batch.name}', style: const TextStyle(fontWeight: FontWeight.w600)),
+              if (!widget.hideCounts) ...[const SizedBox(height: 4), Text('Stok saat ini: ${widget.batch.count} ${widget.unitLabel}')],
               const SizedBox(height: 12),
               TextFormField(
                 controller: _qtyCtrl,
                 keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: 'Jumlah (${widget.unitLabel}) *',
-                ),
+                decoration: InputDecoration(labelText: 'Jumlah (${widget.unitLabel}) *'),
                 validator: (v) => switch (widget.action) {
-                  _BatchAction.receive => FormValidators.positiveInt(
-                    v,
-                    fieldName: 'Jumlah',
-                  ),
-                  _BatchAction.issue || _BatchAction.expiry =>
-                    FormValidators.stockOutInt(
-                      v,
-                      available: widget.batch.count,
-                      hideCounts: widget.hideCounts,
-                    ),
-                  _BatchAction.correct => FormValidators.nonNegativeInt(
-                    v,
-                    fieldName: 'Jumlah stok',
-                    max: FormValidators.maxStockQty,
-                  ),
+                  _BatchAction.receive => FormValidators.positiveInt(v, fieldName: 'Jumlah'),
+                  _BatchAction.issue ||
+                  _BatchAction.expiry => FormValidators.stockOutInt(v, available: widget.batch.count, hideCounts: widget.hideCounts),
+                  _BatchAction.correct => FormValidators.nonNegativeInt(v, fieldName: 'Jumlah stok', max: FormValidators.maxStockQty),
                 },
               ),
               const SizedBox(height: 12),
@@ -1296,52 +942,29 @@ class _BatchActionDialogState extends State<_BatchActionDialog> {
                 labelText: 'Tanggal Transaksi',
                 displayText: DateFormat('dd/MM/yyyy').format(_dateInitiated),
                 icon: Icons.calendar_month_outlined,
-                validator: isCorrection
-                    ? null
-                    : (_) => FormValidators.dateNotInFuture(
-                        _dateInitiated,
-                        fieldName: 'Tanggal transaksi',
-                      ),
+                validator: isCorrection ? null : (_) => FormValidators.dateNotInFuture(_dateInitiated, fieldName: 'Tanggal transaksi'),
                 onTap: _pickDate,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _descCtrl,
                 maxLines: 2,
-                decoration: InputDecoration(
-                  labelText: isCorrection
-                      ? 'Alasan Koreksi (wajib)'
-                      : 'Catatan (opsional)',
-                ),
+                decoration: InputDecoration(labelText: isCorrection ? 'Alasan Koreksi (wajib)' : 'Catatan (opsional)'),
                 validator: isCorrection
-                    ? (v) => FormValidators.requiredText(
-                        v,
-                        fieldName: 'Alasan koreksi',
-                        minLength: 3,
-                        maxLength: 200,
-                      )
-                    : (v) => FormValidators.optionalText(
-                        v,
-                        fieldName: 'Catatan',
-                        maxLength: 200,
-                      ),
+                    ? (v) => FormValidators.requiredText(v, fieldName: 'Alasan koreksi', minLength: 3, maxLength: 200)
+                    : (v) => FormValidators.optionalText(v, fieldName: 'Catatan', maxLength: 200),
               ),
             ],
           ),
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Batal'),
-        ),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
         FilledButton(onPressed: _submit, child: const Text('Simpan')),
       ],
     );
   }
 }
-
-// ─────────────────────── Batch Card ─────────────────────────────────────────
 
 class _BatchCard extends StatelessWidget {
   const _BatchCard({
@@ -1404,13 +1027,8 @@ class _BatchCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    batch.name.isEmpty
-                        ? 'Batch ${batch.id.substring(0, batch.id.length < 6 ? batch.id.length : 6)}'
-                        : batch.name,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    ),
+                    batch.name.isEmpty ? 'Batch ${batch.id.substring(0, batch.id.length < 6 ? batch.id.length : 6)}' : batch.name,
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -1428,11 +1046,7 @@ class _BatchCard extends StatelessWidget {
                     const SizedBox(height: 3),
                     Text(
                       supplierName,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.primary,
-                      ),
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: colorScheme.primary),
                     ),
                   ],
                 ],
@@ -1444,18 +1058,9 @@ class _BatchCard extends StatelessWidget {
               children: [
                 Text(
                   hideCounts ? '•••' : formatNumber(batch.count),
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16,
-                    color: colorScheme.primary,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: colorScheme.primary),
                 ),
-                Text(
-                  unitLabel,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                Text(unitLabel, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant)),
               ],
             ),
             PopupMenuButton<_BatchAction>(
@@ -1465,44 +1070,20 @@ class _BatchCard extends StatelessWidget {
               itemBuilder: (_) => [
                 const PopupMenuItem(
                   value: _BatchAction.receive,
-                  child: Row(
-                    children: [
-                      Icon(Icons.add_circle_outline, size: 18),
-                      SizedBox(width: 10),
-                      Text('Tambah Stok'),
-                    ],
-                  ),
+                  child: Row(children: [Icon(Icons.add_circle_outline, size: 18), SizedBox(width: 10), Text('Tambah Stok')]),
                 ),
                 const PopupMenuItem(
                   value: _BatchAction.issue,
-                  child: Row(
-                    children: [
-                      Icon(Icons.remove_circle_outline, size: 18),
-                      SizedBox(width: 10),
-                      Text('Stok Keluar'),
-                    ],
-                  ),
+                  child: Row(children: [Icon(Icons.remove_circle_outline, size: 18), SizedBox(width: 10), Text('Stok Keluar')]),
                 ),
                 const PopupMenuItem(
                   value: _BatchAction.expiry,
-                  child: Row(
-                    children: [
-                      Icon(Icons.dangerous_outlined, size: 18),
-                      SizedBox(width: 10),
-                      Text('Catat Kedaluwarsa'),
-                    ],
-                  ),
+                  child: Row(children: [Icon(Icons.dangerous_outlined, size: 18), SizedBox(width: 10), Text('Catat Kedaluwarsa')]),
                 ),
                 if (isManager)
                   const PopupMenuItem(
                     value: _BatchAction.correct,
-                    child: Row(
-                      children: [
-                        Icon(Icons.tune, size: 18),
-                        SizedBox(width: 10),
-                        Text('Koreksi Batch (Manajer)'),
-                      ],
-                    ),
+                    child: Row(children: [Icon(Icons.tune, size: 18), SizedBox(width: 10), Text('Koreksi Batch (Manajer)')]),
                   ),
               ],
             ),
@@ -1513,15 +1094,8 @@ class _BatchCard extends StatelessWidget {
   }
 }
 
-// ─────────────────────── Add-Batch Bottom Sheet ──────────────────────────────
-
 class _AddBatchSheet extends StatefulWidget {
-  const _AddBatchSheet({
-    required this.item,
-    required this.currentUser,
-    required this.stockService,
-    required this.suppliers,
-  });
+  const _AddBatchSheet({required this.item, required this.currentUser, required this.stockService, required this.suppliers});
 
   final ItemModel item;
   final UserModel currentUser;
@@ -1558,9 +1132,7 @@ class _AddBatchSheetState extends State<_AddBatchSheet> {
 
     final messenger = ScaffoldMessenger.of(context);
     final count = int.parse(_countCtrl.text.trim());
-    final price = _priceCtrl.text.trim().isEmpty
-        ? 0
-        : int.parse(_priceCtrl.text.trim());
+    final price = _priceCtrl.text.trim().isEmpty ? 0 : int.parse(_priceCtrl.text.trim());
 
     setState(() => _saving = true);
     try {
@@ -1582,9 +1154,7 @@ class _AddBatchSheetState extends State<_AddBatchSheet> {
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('Gagal menyimpan batch: $e')),
-        );
+        messenger.showSnackBar(SnackBar(content: Text('Gagal menyimpan batch: $e')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -1596,71 +1166,38 @@ class _AddBatchSheetState extends State<_AddBatchSheet> {
     final fmt = DateFormat('dd/MM/yyyy');
 
     return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
+      padding: EdgeInsets.only(left: 20, right: 20, top: 20, bottom: MediaQuery.of(context).viewInsets.bottom + 20),
       child: SingleChildScrollView(
         child: Form(
           key: _formKey,
-          autovalidateMode: _submitted
-              ? AutovalidateMode.onUserInteraction
-              : AutovalidateMode.disabled,
+          autovalidateMode: _submitted ? AutovalidateMode.onUserInteraction : AutovalidateMode.disabled,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Tambah Batch – ${widget.item.name}',
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
+              Text('Tambah Batch – ${widget.item.name}', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Batch (opsional)',
-                ),
-                validator: (v) => FormValidators.optionalText(
-                  v,
-                  fieldName: 'Nama batch',
-                  maxLength: 60,
-                ),
+                decoration: const InputDecoration(labelText: 'Nama Batch (opsional)'),
+                validator: (v) => FormValidators.optionalText(v, fieldName: 'Nama batch', maxLength: 60),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
-                initialValue: widget.suppliers.any((s) => s.id == _supplierId)
-                    ? _supplierId
-                    : null,
+                initialValue: widget.suppliers.any((s) => s.id == _supplierId) ? _supplierId : null,
                 isExpanded: true,
-                hint: Text(
-                  widget.suppliers.isEmpty
-                      ? 'Belum ada pemasok terdaftar'
-                      : 'Pilih pemasok',
-                  overflow: TextOverflow.ellipsis,
-                ),
+                hint: Text(widget.suppliers.isEmpty ? 'Belum ada pemasok terdaftar' : 'Pilih pemasok', overflow: TextOverflow.ellipsis),
                 decoration: const InputDecoration(labelText: 'Pemasok *'),
-                validator: (v) => FormValidators.requiredSupplier(
-                  v,
-                  hasSuppliers: widget.suppliers.isNotEmpty,
-                ),
+                validator: (v) => FormValidators.requiredSupplier(v, hasSuppliers: widget.suppliers.isNotEmpty),
                 items: widget.suppliers
                     .map(
                       (s) => DropdownMenuItem(
                         value: s.id,
-                        child: Text(
-                          s.name.isEmpty ? s.id : s.name,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        child: Text(s.name.isEmpty ? s.id : s.name, overflow: TextOverflow.ellipsis),
                       ),
                     )
                     .toList(),
-                onChanged: widget.suppliers.isEmpty
-                    ? null
-                    : (v) => setState(() => _supplierId = v),
+                onChanged: widget.suppliers.isEmpty ? null : (v) => setState(() => _supplierId = v),
               ),
               const SizedBox(height: 12),
               Row(
@@ -1670,13 +1207,8 @@ class _AddBatchSheetState extends State<_AddBatchSheet> {
                     child: TextFormField(
                       controller: _countCtrl,
                       keyboardType: TextInputType.number,
-                      validator: (v) =>
-                          FormValidators.positiveInt(v, fieldName: 'Jumlah'),
-                      decoration: InputDecoration(
-                        labelText: 'Jumlah *',
-                        hintText: '0',
-                        suffixText: widget.item.unit,
-                      ),
+                      validator: (v) => FormValidators.positiveInt(v, fieldName: 'Jumlah'),
+                      decoration: InputDecoration(labelText: 'Jumlah *', hintText: '0', suffixText: widget.item.unit),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1684,14 +1216,8 @@ class _AddBatchSheetState extends State<_AddBatchSheet> {
                     child: TextFormField(
                       controller: _priceCtrl,
                       keyboardType: TextInputType.number,
-                      validator: (v) => FormValidators.nonNegativeInt(
-                        v,
-                        fieldName: 'Harga total',
-                        allowEmptyAsZero: true,
-                      ),
-                      decoration: const InputDecoration(
-                        labelText: 'Harga Total (Rp)',
-                      ),
+                      validator: (v) => FormValidators.nonNegativeInt(v, fieldName: 'Harga total', allowEmptyAsZero: true),
+                      decoration: const InputDecoration(labelText: 'Harga Total (Rp)'),
                     ),
                   ),
                 ],
@@ -1706,10 +1232,7 @@ class _AddBatchSheetState extends State<_AddBatchSheet> {
                       labelText: 'Tanggal Masuk',
                       displayText: fmt.format(_dateArrived),
                       icon: Icons.login,
-                      validator: (_) => FormValidators.dateNotInFuture(
-                        _dateArrived,
-                        fieldName: 'Tanggal masuk',
-                      ),
+                      validator: (_) => FormValidators.dateNotInFuture(_dateArrived, fieldName: 'Tanggal masuk'),
                       onTap: () async {
                         final picked = await showDatePicker(
                           context: context,
@@ -1719,13 +1242,7 @@ class _AddBatchSheetState extends State<_AddBatchSheet> {
                         );
                         if (picked != null && mounted) {
                           setState(() {
-                            _dateArrived = DateTime(
-                              picked.year,
-                              picked.month,
-                              picked.day,
-                              _dateArrived.hour,
-                              _dateArrived.minute,
-                            );
+                            _dateArrived = DateTime(picked.year, picked.month, picked.day, _dateArrived.hour, _dateArrived.minute);
                           });
                           if (_submitted) _formKey.currentState?.validate();
                         }
@@ -1737,21 +1254,14 @@ class _AddBatchSheetState extends State<_AddBatchSheet> {
                     child: DatePickerFormField(
                       value: _expiryDate,
                       labelText: 'Kedaluwarsa *',
-                      displayText: _expiryDate == null
-                          ? 'Pilih tanggal'
-                          : fmt.format(_expiryDate!),
+                      displayText: _expiryDate == null ? 'Pilih tanggal' : fmt.format(_expiryDate!),
                       isPlaceholder: _expiryDate == null,
                       icon: Icons.calendar_month_outlined,
-                      validator: (_) => FormValidators.expiryDate(
-                        _expiryDate,
-                        dateArrived: _dateArrived,
-                      ),
+                      validator: (_) => FormValidators.expiryDate(_expiryDate, dateArrived: _dateArrived),
                       onTap: () async {
                         final picked = await showDatePicker(
                           context: context,
-                          initialDate:
-                              _expiryDate ??
-                              DateTime.now().add(const Duration(days: 365)),
+                          initialDate: _expiryDate ?? DateTime.now().add(const Duration(days: 365)),
                           firstDate: DateTime(2020),
                           lastDate: DateTime(2100),
                         );
@@ -1770,14 +1280,7 @@ class _AddBatchSheetState extends State<_AddBatchSheet> {
                 child: FilledButton(
                   onPressed: _saving ? null : _save,
                   child: _saving
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                       : const Text('Simpan Batch'),
                 ),
               ),

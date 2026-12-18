@@ -46,21 +46,13 @@ class _MainNavigationState extends State<MainNavigation> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ProfilePage(
-          currentUser: widget.currentUser,
-          photoUrl: widget.photoUrl,
-        ),
+        builder: (_) => ProfilePage(currentUser: widget.currentUser, photoUrl: widget.photoUrl),
       ),
     );
   }
 
   void _openScanner() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => BarcodeScannerPage(currentUser: widget.currentUser),
-      ),
-    );
+    Navigator.push(context, MaterialPageRoute(builder: (_) => BarcodeScannerPage(currentUser: widget.currentUser)));
   }
 
   Widget _buildProfileAvatar(BuildContext context) {
@@ -84,30 +76,17 @@ class _MainNavigationState extends State<MainNavigation> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                widget.currentUser.name.isEmpty
-                    ? 'Pengguna'
-                    : widget.currentUser.name,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                widget.currentUser.name.isEmpty ? 'Pengguna' : widget.currentUser.name,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
               ),
-              Text(
-                widget.currentUser.roleLabel,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              Text(widget.currentUser.roleLabel, style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
         ),
         const PopupMenuDivider(),
         const PopupMenuItem<String>(
           value: 'logout',
-          child: Row(
-            children: [
-              Icon(Icons.logout, size: 20),
-              SizedBox(width: 10),
-              Text('Keluar'),
-            ],
-          ),
+          child: Row(children: [Icon(Icons.logout, size: 20), SizedBox(width: 10), Text('Keluar')]),
         ),
       ],
       child: Padding(
@@ -117,11 +96,7 @@ class _MainNavigationState extends State<MainNavigation> {
           foregroundImage: hasPhoto ? NetworkImage(url) : null,
           child: Text(
             _initials(widget.currentUser.name),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
+            style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700),
           ),
         ),
       ),
@@ -140,27 +115,11 @@ class _MainNavigationState extends State<MainNavigation> {
   Widget build(BuildContext context) {
     final isManager = widget.currentUser.isManager;
     final destinations = <NavigationDestination>[
-      const NavigationDestination(
-        icon: Icon(Icons.home_outlined),
-        selectedIcon: Icon(Icons.home),
-        label: 'Beranda',
-      ),
-      const NavigationDestination(
-        icon: Icon(Icons.inventory_2_outlined),
-        selectedIcon: Icon(Icons.inventory_2),
-        label: 'Stok',
-      ),
-      const NavigationDestination(
-        icon: Icon(Icons.local_shipping_outlined),
-        selectedIcon: Icon(Icons.local_shipping),
-        label: 'Pemasok',
-      ),
+      const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Beranda'),
+      const NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Stok'),
+      const NavigationDestination(icon: Icon(Icons.local_shipping_outlined), selectedIcon: Icon(Icons.local_shipping), label: 'Pemasok'),
       if (isManager) ...[
-        const NavigationDestination(
-          icon: Icon(Icons.description_outlined),
-          selectedIcon: Icon(Icons.description),
-          label: 'Laporan',
-        ),
+        const NavigationDestination(icon: Icon(Icons.description_outlined), selectedIcon: Icon(Icons.description), label: 'Laporan'),
         const NavigationDestination(
           icon: Icon(Icons.admin_panel_settings_outlined),
           selectedIcon: Icon(Icons.admin_panel_settings),
@@ -179,43 +138,23 @@ class _MainNavigationState extends State<MainNavigation> {
     final pages =
         widget.pagesOverride ??
         <Widget>[
-          HomePage(
-            currentUser: widget.currentUser,
-            onNavigateToStock: () => setState(() => _selectedIndex = 1),
-            onOpenScanner: _openScanner,
-          ),
-          StockManagementPage(
-            currentUser: widget.currentUser,
-            onOpenScanner: _openScanner,
-          ),
+          HomePage(currentUser: widget.currentUser, onNavigateToStock: () => setState(() => _selectedIndex = 1), onOpenScanner: _openScanner),
+          StockManagementPage(currentUser: widget.currentUser, onOpenScanner: _openScanner),
           SupplierPage(currentUser: widget.currentUser),
-          if (isManager) ...[
-            ReportPage(currentUser: widget.currentUser),
-            ManagerPage(currentUser: widget.currentUser),
-          ],
+          if (isManager) ...[ReportPage(currentUser: widget.currentUser), ManagerPage(currentUser: widget.currentUser)],
         ];
 
     final safeIndex = _selectedIndex.clamp(0, pages.length - 1);
     final navDestinations = destinations.take(pages.length).toList();
-    final safeTitle = safeIndex < titles.length
-        ? titles[safeIndex]
-        : 'Pharmadex';
+    final safeTitle = safeIndex < titles.length ? titles[safeIndex] : 'Pharmadex';
 
     return Scaffold(
       appBar: AppBar(
         leading: _buildProfileAvatar(context),
         title: Text(safeTitle),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.qr_code_scanner_rounded),
-            tooltip: 'Scan Barcode / QR',
-            onPressed: _openScanner,
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Pengaturan',
-            onPressed: _openSettings,
-          ),
+          IconButton(icon: const Icon(Icons.qr_code_scanner_rounded), tooltip: 'Scan Barcode / QR', onPressed: _openScanner),
+          IconButton(icon: const Icon(Icons.settings_outlined), tooltip: 'Pengaturan', onPressed: _openSettings),
         ],
       ),
       body: IndexedStack(index: safeIndex, children: pages),

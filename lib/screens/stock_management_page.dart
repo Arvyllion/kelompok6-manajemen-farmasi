@@ -30,17 +30,8 @@ enum _StockFilter {
 
 enum _StockSortBy { expiry, name, stock, batchCount }
 
-/// Daftar Obat – terinspirasi langsung dari frame "Pharmadex Daftar Obat" di Best Design.
-/// Karyawan biasa maupun manajer dapat menambah obat baru dan memindai barcode.
 class StockManagementPage extends StatefulWidget {
-  const StockManagementPage({
-    super.key,
-    required this.currentUser,
-    this.onOpenScanner,
-    this.itemService,
-    this.batchService,
-    this.configService,
-  });
+  const StockManagementPage({super.key, required this.currentUser, this.onOpenScanner, this.itemService, this.batchService, this.configService});
 
   final UserModel currentUser;
   final VoidCallback? onOpenScanner;
@@ -55,8 +46,7 @@ class StockManagementPage extends StatefulWidget {
 class _StockManagementPageState extends State<StockManagementPage> {
   late final ItemService _itemService = widget.itemService ?? ItemService();
   late final BatchService _batchService = widget.batchService ?? BatchService();
-  late final ConfigService _configService =
-      widget.configService ?? ConfigService();
+  late final ConfigService _configService = widget.configService ?? ConfigService();
 
   StreamSubscription<List<ItemModel>>? _itemsSub;
   final Map<String, StreamSubscription<List<BatchModel>>> _batchSubs = {};
@@ -88,9 +78,7 @@ class _StockManagementPageState extends State<StockManagementPage> {
 
   void _onItemsChanged(List<ItemModel> items) {
     final activeIds = items.map((i) => i.id).toSet();
-    final removedIds = _batchSubs.keys
-        .where((id) => !activeIds.contains(id))
-        .toList();
+    final removedIds = _batchSubs.keys.where((id) => !activeIds.contains(id)).toList();
     for (final id in removedIds) {
       _batchSubs.remove(id)?.cancel();
       _batchesByItem.remove(id);
@@ -98,9 +86,7 @@ class _StockManagementPageState extends State<StockManagementPage> {
 
     for (final item in items) {
       if (_batchSubs.containsKey(item.id)) continue;
-      _batchSubs[item.id] = _batchService.watchBatches(item.id).listen((
-        batches,
-      ) {
+      _batchSubs[item.id] = _batchService.watchBatches(item.id).listen((batches) {
         if (!mounted) return;
         setState(() => _batchesByItem[item.id] = batches);
       });
@@ -129,9 +115,7 @@ class _StockManagementPageState extends State<StockManagementPage> {
     if (result == null || !mounted) return;
 
     if (result.name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nama obat tidak boleh kosong.')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nama obat tidak boleh kosong.')));
       return;
     }
 
@@ -147,17 +131,11 @@ class _StockManagementPageState extends State<StockManagementPage> {
         ),
       );
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Obat "${result.name}" berhasil ditambahkan.'),
-          ),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Obat "${result.name}" berhasil ditambahkan.')));
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menambahkan obat: $e')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Gagal menambahkan obat: $e')));
       }
     }
   }
@@ -173,7 +151,6 @@ class _StockManagementPageState extends State<StockManagementPage> {
         final isBlindCount = configSnap.data?.isBlindCountActive ?? false;
         final hideCounts = isBlindCount && !widget.currentUser.isManager;
 
-        // Filter items by query & status filter
         final keyword = _query.toLowerCase();
         final filtered = _items.where((item) {
           final batches = _batchesByItem[item.id] ?? const [];
@@ -182,19 +159,13 @@ class _StockManagementPageState extends State<StockManagementPage> {
                 item.name.toLowerCase().contains(keyword) ||
                 item.package.toLowerCase().contains(keyword) ||
                 item.barcode.toLowerCase().contains(keyword);
-            final matchesBatch = batches.any(
-              (b) => b.name.toLowerCase().contains(keyword),
-            );
+            final matchesBatch = batches.any((b) => b.name.toLowerCase().contains(keyword));
             if (!matchesItem && !matchesBatch) return false;
           }
 
           final total = batches.fold<int>(0, (s, b) => s + b.count);
-          final hasExpired = batches.any(
-            (b) => ExpiryHelper.isExpired(b.expiryDate, now: now),
-          );
-          final hasNear = batches.any(
-            (b) => ExpiryHelper.isNearExpiry(b.expiryDate, now: now),
-          );
+          final hasExpired = batches.any((b) => ExpiryHelper.isExpired(b.expiryDate, now: now));
+          final hasNear = batches.any((b) => ExpiryHelper.isNearExpiry(b.expiryDate, now: now));
           final isLow = total < 10;
 
           return switch (_filter) {
@@ -206,7 +177,6 @@ class _StockManagementPageState extends State<StockManagementPage> {
           };
         }).toList();
 
-        // Sort items by selected category + direction
         filtered.sort((a, b) {
           final batchesA = _batchesByItem[a.id] ?? const [];
           final batchesB = _batchesByItem[b.id] ?? const [];
@@ -221,12 +191,8 @@ class _StockManagementPageState extends State<StockManagementPage> {
             case _StockSortBy.batchCount:
               cmp = batchesA.length.compareTo(batchesB.length);
             case _StockSortBy.expiry:
-              final ea = batchesA.isNotEmpty
-                  ? batchesA.first.expiryDate
-                  : DateTime(2999);
-              final eb = batchesB.isNotEmpty
-                  ? batchesB.first.expiryDate
-                  : DateTime(2999);
+              final ea = batchesA.isNotEmpty ? batchesA.first.expiryDate : DateTime(2999);
+              final eb = batchesB.isNotEmpty ? batchesB.first.expiryDate : DateTime(2999);
               cmp = ea.compareTo(eb);
           }
           return _ascending ? cmp : -cmp;
@@ -234,42 +200,23 @@ class _StockManagementPageState extends State<StockManagementPage> {
 
         return Scaffold(
           backgroundColor: Colors.transparent,
-          floatingActionButton: SoftBlueFab(
-            heroTag: 'stock_add_item_fab',
-            label: 'Tambah Obat',
-            onPressed: _addNewItem,
-          ),
+          floatingActionButton: SoftBlueFab(heroTag: 'stock_add_item_fab', label: 'Tambah Obat', onPressed: _addNewItem),
           body: Column(
             children: [
               if (isBlindCount)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.softBlueBg(context),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(color: AppColors.softBlueBg(context), borderRadius: BorderRadius.circular(12)),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.visibility_off_outlined,
-                          size: 16,
-                          color: colorScheme.primary,
-                        ),
+                        Icon(Icons.visibility_off_outlined, size: 16, color: colorScheme.primary),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            widget.currentUser.isManager
-                                ? 'Mode hitung buta aktif untuk karyawan.'
-                                : 'Mode hitung buta: jumlah stok disembunyikan.',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colorScheme.primary,
-                            ),
+                            widget.currentUser.isManager ? 'Mode hitung buta aktif untuk karyawan.' : 'Mode hitung buta: jumlah stok disembunyikan.',
+                            style: TextStyle(fontSize: 12, color: colorScheme.primary),
                           ),
                         ),
                       ],
@@ -277,16 +224,11 @@ class _StockManagementPageState extends State<StockManagementPage> {
                   ),
                 ),
 
-              // ── Search bar ────────────────────────────────────────────
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: SearchInputBar(
-                  hintText: 'Cari nama obat, batch, atau barcode...',
-                  onChanged: (v) => setState(() => _query = v.trim()),
-                ),
+                child: SearchInputBar(hintText: 'Cari nama obat, batch, atau barcode...', onChanged: (v) => setState(() => _query = v.trim())),
               ),
 
-              // ── Colored-dot status filter pills ───────────────────────
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
@@ -299,13 +241,7 @@ class _StockManagementPageState extends State<StockManagementPage> {
                         selected: selected,
                         showCheckmark: false,
                         selectedColor: colorScheme.primary,
-                        labelStyle: TextStyle(
-                          color: selected
-                              ? Colors.white
-                              : colorScheme.onSurface,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12,
-                        ),
+                        labelStyle: TextStyle(color: selected ? Colors.white : colorScheme.onSurface, fontWeight: FontWeight.w600, fontSize: 12),
                         label: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -313,10 +249,7 @@ class _StockManagementPageState extends State<StockManagementPage> {
                               Container(
                                 width: 7,
                                 height: 7,
-                                decoration: BoxDecoration(
-                                  color: selected ? Colors.white : f.dotColor,
-                                  shape: BoxShape.circle,
-                                ),
+                                decoration: BoxDecoration(color: selected ? Colors.white : f.dotColor, shape: BoxShape.circle),
                               ),
                               const SizedBox(width: 6),
                             ],
@@ -330,21 +263,13 @@ class _StockManagementPageState extends State<StockManagementPage> {
                 ),
               ),
 
-              // ── 2-Selector Categorized Sort Bar ───────────────────────
               CategorizedSortBar<_StockSortBy>(
-                summaryText:
-                    'Menampilkan ${filtered.length} dari ${_items.length} obat',
+                summaryText: 'Menampilkan ${filtered.length} dari ${_items.length} obat',
                 options: const [
-                  SortOption(
-                    value: _StockSortBy.expiry,
-                    label: 'Expiry Terdekat',
-                  ),
+                  SortOption(value: _StockSortBy.expiry, label: 'Expiry Terdekat'),
                   SortOption(value: _StockSortBy.name, label: 'Nama Obat'),
                   SortOption(value: _StockSortBy.stock, label: 'Total Stok'),
-                  SortOption(
-                    value: _StockSortBy.batchCount,
-                    label: 'Jumlah Batch',
-                  ),
+                  SortOption(value: _StockSortBy.batchCount, label: 'Jumlah Batch'),
                 ],
                 selectedCategory: _sortBy,
                 ascending: _ascending,
@@ -352,7 +277,6 @@ class _StockManagementPageState extends State<StockManagementPage> {
                 onDirectionChanged: (asc) => setState(() => _ascending = asc),
               ),
 
-              // ── Item list ─────────────────────────────────────────────
               Expanded(
                 child: _loading
                     ? const Center(child: CircularProgressIndicator())
@@ -363,18 +287,9 @@ class _StockManagementPageState extends State<StockManagementPage> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(
-                              Icons.medication_outlined,
-                              size: 48,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
+                            Icon(Icons.medication_outlined, size: 48, color: colorScheme.onSurfaceVariant),
                             const SizedBox(height: 8),
-                            Text(
-                              'Tidak ada obat yang sesuai.',
-                              style: TextStyle(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
+                            Text('Tidak ada obat yang sesuai.', style: TextStyle(color: colorScheme.onSurfaceVariant)),
                           ],
                         ),
                       )
@@ -392,11 +307,7 @@ class _StockManagementPageState extends State<StockManagementPage> {
                             onTap: () => Navigator.push(
                               context,
                               MaterialPageRoute(
-                                builder: (_) => DetailPage(
-                                  item: item,
-                                  currentUser: widget.currentUser,
-                                  isBlindCountActive: isBlindCount,
-                                ),
+                                builder: (_) => DetailPage(item: item, currentUser: widget.currentUser, isBlindCountActive: isBlindCount),
                               ),
                             ),
                           );
@@ -412,12 +323,7 @@ class _StockManagementPageState extends State<StockManagementPage> {
 }
 
 class _StockItemCard extends StatelessWidget {
-  const _StockItemCard({
-    required this.item,
-    required this.batches,
-    required this.hideCounts,
-    required this.onTap,
-  });
+  const _StockItemCard({required this.item, required this.batches, required this.hideCounts, required this.onTap});
 
   final ItemModel item;
   final List<BatchModel> batches;
@@ -431,12 +337,8 @@ class _StockItemCard extends StatelessWidget {
     final total = batches.fold<int>(0, (s, b) => s + b.count);
     final unit = item.unit.isEmpty ? 'unit' : item.unit;
 
-    final hasExpired = batches.any(
-      (b) => ExpiryHelper.isExpired(b.expiryDate, now: now),
-    );
-    final hasNear = batches.any(
-      (b) => ExpiryHelper.isNearExpiry(b.expiryDate, now: now),
-    );
+    final hasExpired = batches.any((b) => ExpiryHelper.isExpired(b.expiryDate, now: now));
+    final hasNear = batches.any((b) => ExpiryHelper.isNearExpiry(b.expiryDate, now: now));
     final isLow = total < 10;
 
     final Color accent;
@@ -474,11 +376,7 @@ class _StockItemCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TintedIconBox(
-            icon: Icons.medication_rounded,
-            color: accent,
-            backgroundColor: badgeBg,
-          ),
+          TintedIconBox(icon: Icons.medication_rounded, color: accent, backgroundColor: badgeBg),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -489,27 +387,18 @@ class _StockItemCard extends StatelessWidget {
                     Expanded(
                       child: Text(
                         item.name.isEmpty ? '(Tanpa Nama)' : item.name,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                        ),
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     const SizedBox(width: 6),
-                    StatusBadge(
-                      label: statusLabel,
-                      foregroundColor: badgeFg,
-                      backgroundColor: badgeBg,
-                    ),
+                    StatusBadge(label: statusLabel, foregroundColor: badgeFg, backgroundColor: badgeBg),
                   ],
                 ),
                 const SizedBox(height: 2),
                 Text(
                   item.package.isEmpty ? unit : item.package,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -522,22 +411,14 @@ class _StockItemCard extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Icon(
-                                Icons.layers_outlined,
-                                size: 13,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
+                              Icon(Icons.layers_outlined, size: 13, color: colorScheme.onSurfaceVariant),
                               const SizedBox(width: 4),
                               Flexible(
                                 child: Text(
                                   nearest == null
                                       ? 'Belum ada batch aktif'
                                       : 'Batch ${nearest.name.isEmpty ? '-' : nearest.name} (${batches.length})',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        fontSize: 11,
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(fontSize: 11, color: colorScheme.onSurfaceVariant),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -559,18 +440,15 @@ class _StockItemCard extends StatelessWidget {
                                 const SizedBox(width: 4),
                                 Text(
                                   'Exp ${DateFormat('dd MMM yyyy').format(nearest.expiryDate)}',
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        fontSize: 11,
-                                        color: hasExpired
-                                            ? AppColors.danger
-                                            : hasNear
-                                            ? AppColors.warning
-                                            : colorScheme.onSurfaceVariant,
-                                        fontWeight: (hasExpired || hasNear)
-                                            ? FontWeight.w600
-                                            : null,
-                                      ),
+                                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    fontSize: 11,
+                                    color: hasExpired
+                                        ? AppColors.danger
+                                        : hasNear
+                                        ? AppColors.warning
+                                        : colorScheme.onSurfaceVariant,
+                                    fontWeight: (hasExpired || hasNear) ? FontWeight.w600 : null,
+                                  ),
                                 ),
                               ],
                             ),
@@ -583,19 +461,9 @@ class _StockItemCard extends StatelessWidget {
                       children: [
                         Text(
                           hideCounts ? '•••' : formatNumber(total),
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: isLow
-                                ? AppColors.danger
-                                : colorScheme.onSurface,
-                          ),
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: isLow ? AppColors.danger : colorScheme.onSurface),
                         ),
-                        Text(
-                          unit,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
+                        Text(unit, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant)),
                       ],
                     ),
                   ],

@@ -5,13 +5,10 @@ import 'package:pharmadex/models/user_model.dart';
 import 'package:pharmadex/services/user_service.dart';
 
 class AuthService {
-  AuthService({
-    FirebaseAuth? auth,
-    GoogleSignIn? googleSignIn,
-    UserService? userService,
-  }) : _authOverride = auth,
-       _googleSignInOverride = googleSignIn,
-       _userService = userService ?? UserService();
+  AuthService({FirebaseAuth? auth, GoogleSignIn? googleSignIn, UserService? userService})
+    : _authOverride = auth,
+      _googleSignInOverride = googleSignIn,
+      _userService = userService ?? UserService();
 
   final FirebaseAuth? _authOverride;
   final GoogleSignIn? _googleSignInOverride;
@@ -19,8 +16,7 @@ class AuthService {
   bool _initialized = false;
 
   FirebaseAuth get _auth => _authOverride ?? FirebaseAuth.instance;
-  GoogleSignIn get _googleSignIn =>
-      _googleSignInOverride ?? GoogleSignIn.instance;
+  GoogleSignIn get _googleSignIn => _googleSignInOverride ?? GoogleSignIn.instance;
 
   Future<User?> loginWithGoogle() async {
     try {
@@ -30,9 +26,7 @@ class AuthService {
       }
       final googleAccount = await _googleSignIn.authenticate();
       final googleAuth = googleAccount.authentication;
-      final credential = GoogleAuthProvider.credential(
-        idToken: googleAuth.idToken,
-      );
+      final credential = GoogleAuthProvider.credential(idToken: googleAuth.idToken);
 
       final userCredential = await _auth.signInWithCredential(credential);
       final user = userCredential.user;
@@ -49,7 +43,6 @@ class AuthService {
     }
   }
 
-  /// Membuat dokumen profil di `users/{uid}` jika pengguna baru pertama masuk.
   Future<void> ensureUserProfile(User user) async {
     final existing = await _userService.getUser(user.uid);
     if (existing != null) return;
@@ -57,9 +50,7 @@ class AuthService {
     await _userService.createUser(
       UserModel(
         uid: user.uid,
-        name: (user.displayName?.trim().isNotEmpty ?? false)
-            ? user.displayName!.trim()
-            : 'Pengguna Baru',
+        name: (user.displayName?.trim().isNotEmpty ?? false) ? user.displayName!.trim() : 'Pengguna Baru',
         role: 'guest',
         hasAdmin: false,
         contact: user.email ?? '',

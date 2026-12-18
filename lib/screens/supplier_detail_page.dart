@@ -10,16 +10,8 @@ import 'package:pharmadex/services/item_service.dart';
 import 'package:pharmadex/theme/app_colors.dart';
 import 'package:pharmadex/widgets/design_components.dart';
 
-/// Detail Pemasok – terinspirasi langsung dari frame "Detail Supplier" di Figma.
-/// Menampilkan informasi pemasok dari Firestore dan riwayat pembelian batch secara realtime.
 class SupplierDetailPage extends StatefulWidget {
-  const SupplierDetailPage({
-    super.key,
-    required this.supplier,
-    this.itemService,
-    this.batchService,
-    this.showFinancials = true,
-  });
+  const SupplierDetailPage({super.key, required this.supplier, this.itemService, this.batchService, this.showFinancials = true});
 
   final SupplierModel supplier;
   final ItemService? itemService;
@@ -48,9 +40,7 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
 
   void _onItemsChanged(List<ItemModel> items) {
     final activeIds = items.map((i) => i.id).toSet();
-    final removed = _batchSubs.keys
-        .where((id) => !activeIds.contains(id))
-        .toList();
+    final removed = _batchSubs.keys.where((id) => !activeIds.contains(id)).toList();
     for (final id in removed) {
       _batchSubs.remove(id)?.cancel();
       _batchesByItem.remove(id);
@@ -60,15 +50,13 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
     for (final item in items) {
       _itemsById[item.id] = item;
       if (_batchSubs.containsKey(item.id)) continue;
-      _batchSubs[item.id] = _batchService
-          .watchBatches(item.id, includeZeroCount: true)
-          .listen((batches) {
-            if (!mounted) return;
-            setState(() {
-              _batchesByItem[item.id] = batches;
-              _loading = false;
-            });
-          });
+      _batchSubs[item.id] = _batchService.watchBatches(item.id, includeZeroCount: true).listen((batches) {
+        if (!mounted) return;
+        setState(() {
+          _batchesByItem[item.id] = batches;
+          _loading = false;
+        });
+      });
     }
 
     if (mounted) {
@@ -100,16 +88,13 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
         purchases.add(_SupplierPurchase(item: item, batch: b));
       }
     }
-    purchases.sort(
-      (a, b) => b.batch.dateArrived.compareTo(a.batch.dateArrived),
-    );
+    purchases.sort((a, b) => b.batch.dateArrived.compareTo(a.batch.dateArrived));
 
     return Scaffold(
       appBar: AppBar(title: const Text('Detail Pemasok')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          // ── Hero Supplier Profile Card (matching 06_detail_sup.png) ──
           Card(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
@@ -127,21 +112,14 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
                   Text(
                     s.name.isEmpty ? '(Tanpa Nama)' : s.name,
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
                   ),
                   if (s.type.isNotEmpty || s.location.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Text(
-                      [
-                        if (s.type.isNotEmpty) s.type,
-                        if (s.location.isNotEmpty) s.location,
-                      ].join(' • '),
+                      [if (s.type.isNotEmpty) s.type, if (s.location.isNotEmpty) s.location].join(' • '),
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
                     ),
                   ],
                   const SizedBox(height: 16),
@@ -150,31 +128,15 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
                       if (widget.showFinancials) ...[
                         Expanded(
                           child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.softBlueBg(context),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(color: AppColors.softBlueBg(context), borderRadius: BorderRadius.circular(14)),
                             child: Column(
                               children: [
-                                Text(
-                                  'Total Pembelian',
-                                  style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                ),
+                                Text('Total Pembelian', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant)),
                                 const SizedBox(height: 2),
                                 Text(
                                   formatRupiah(totalSpent),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 14,
-                                    color: colorScheme.primary,
-                                  ),
+                                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: colorScheme.primary),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ],
@@ -185,31 +147,15 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
                       ],
                       Expanded(
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.safeBg(context),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(color: AppColors.safeBg(context), borderRadius: BorderRadius.circular(14)),
                           child: Column(
                             children: [
-                              Text(
-                                'Batch Dipasok',
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                              ),
+                              Text('Batch Dipasok', style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant)),
                               const SizedBox(height: 2),
                               Text(
                                 '${purchases.length} Batch',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 14,
-                                  color: AppColors.safeFg(context),
-                                ),
+                                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: AppColors.safeFg(context)),
                               ),
                             ],
                           ),
@@ -224,40 +170,19 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
 
           const SizedBox(height: 14),
 
-          // ── Informasi Pemasok Card (matching 06_detail_sup.png) ──────
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Informasi Pemasok',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  Text('Informasi Pemasok', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 14),
-                  _infoRow(
-                    context,
-                    icon: Icons.business_outlined,
-                    label: 'Jenis',
-                    value: s.type.isEmpty ? '-' : s.type,
-                  ),
+                  _infoRow(context, icon: Icons.business_outlined, label: 'Jenis', value: s.type.isEmpty ? '-' : s.type),
                   const SizedBox(height: 12),
-                  _infoRow(
-                    context,
-                    icon: Icons.location_on_outlined,
-                    label: 'Lokasi / Alamat',
-                    value: s.location.isEmpty ? '-' : s.location,
-                  ),
+                  _infoRow(context, icon: Icons.location_on_outlined, label: 'Lokasi / Alamat', value: s.location.isEmpty ? '-' : s.location),
                   const SizedBox(height: 12),
-                  _infoRow(
-                    context,
-                    icon: Icons.notes_rounded,
-                    label: 'Deskripsi',
-                    value: s.desc.isEmpty ? '-' : s.desc,
-                  ),
+                  _infoRow(context, icon: Icons.notes_rounded, label: 'Deskripsi', value: s.desc.isEmpty ? '-' : s.desc),
                 ],
               ),
             ),
@@ -265,13 +190,7 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
 
           const SizedBox(height: 20),
 
-          // ── Riwayat Pembelian Terakhir (matching 06_detail_sup.png) ──
-          Text(
-            'Riwayat Pembelian Terakhir',
-            style: Theme.of(
-              context,
-            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-          ),
+          Text('Riwayat Pembelian Terakhir', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
           const SizedBox(height: 10),
 
           if (_loading && purchases.isEmpty)
@@ -284,29 +203,19 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: Center(
-                  child: Text(
-                    'Belum ada riwayat pembelian dari pemasok ini.',
-                    style: TextStyle(color: colorScheme.onSurfaceVariant),
-                  ),
+                  child: Text('Belum ada riwayat pembelian dari pemasok ini.', style: TextStyle(color: colorScheme.onSurfaceVariant)),
                 ),
               ),
             )
           else
             ...purchases.take(25).map((p) {
-              final itemName = (p.item?.name.isNotEmpty ?? false)
-                  ? p.item!.name
-                  : 'Obat';
-              final batchName = p.batch.name.isEmpty
-                  ? ''
-                  : ' • Batch ${p.batch.name}';
+              final itemName = (p.item?.name.isNotEmpty ?? false) ? p.item!.name : 'Obat';
+              final batchName = p.batch.name.isEmpty ? '' : ' • Batch ${p.batch.name}';
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Card(
                   child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     leading: TintedIconBox(
                       icon: Icons.receipt_long_rounded,
                       color: colorScheme.primary,
@@ -315,13 +224,8 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
                       iconSize: 20,
                     ),
                     title: Text(
-                      widget.showFinancials
-                          ? formatRupiah(p.batch.totalPurchasePrice)
-                          : '$itemName$batchName',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                      ),
+                      widget.showFinancials ? formatRupiah(p.batch.totalPurchasePrice) : '$itemName$batchName',
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
                     ),
                     subtitle: Text(
                       widget.showFinancials
@@ -331,11 +235,7 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    trailing: StatusBadge(
-                      label: 'Selesai',
-                      foregroundColor: AppColors.safeFg(context),
-                      backgroundColor: AppColors.safeBg(context),
-                    ),
+                    trailing: StatusBadge(label: 'Selesai', foregroundColor: AppColors.safeFg(context), backgroundColor: AppColors.safeBg(context)),
                   ),
                 ),
               );
@@ -345,43 +245,20 @@ class _SupplierDetailPageState extends State<SupplierDetailPage> {
     );
   }
 
-  Widget _infoRow(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required String value,
-  }) {
+  Widget _infoRow(BuildContext context, {required IconData icon, required String label, required String value}) {
     final colorScheme = Theme.of(context).colorScheme;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TintedIconBox(
-          icon: icon,
-          color: colorScheme.primary,
-          backgroundColor: AppColors.softBlueBg(context),
-          size: 36,
-          iconSize: 18,
-          radius: 10,
-        ),
+        TintedIconBox(icon: icon, color: colorScheme.primary, backgroundColor: AppColors.softBlueBg(context), size: 36, iconSize: 18, radius: 10),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
+              Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant)),
               const SizedBox(height: 2),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                ),
-              ),
+              Text(value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
             ],
           ),
         ),

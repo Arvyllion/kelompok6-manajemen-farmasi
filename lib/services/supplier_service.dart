@@ -6,12 +6,9 @@ class SupplierService {
 
   final FirebaseFirestore? _firestore;
   FirebaseFirestore get _db => _firestore ?? FirebaseFirestore.instance;
-  CollectionReference<Map<String, dynamic>> get _suppliers =>
-      _db.collection('supplier');
+  CollectionReference<Map<String, dynamic>> get _suppliers => _db.collection('supplier');
 
-  Stream<List<SupplierModel>> watchSuppliers() => _suppliers.snapshots().map(
-    (snapshot) => snapshot.docs.map(SupplierModel.fromFirestore).toList(),
-  );
+  Stream<List<SupplierModel>> watchSuppliers() => _suppliers.snapshots().map((snapshot) => snapshot.docs.map(SupplierModel.fromFirestore).toList());
 
   Future<SupplierModel?> getSupplier(String id) async {
     final doc = await _suppliers.doc(id).get();
@@ -24,10 +21,7 @@ class SupplierService {
     return ref.id;
   }
 
-  Future<void> updateSupplier(
-    String id,
-    Map<String, dynamic> changes,
-  ) => _suppliers.doc(id).update(changes);
+  Future<void> updateSupplier(String id, Map<String, dynamic> changes) => _suppliers.doc(id).update(changes);
 
   Future<void> deleteSupplier(String id) => _suppliers.doc(id).delete();
 }

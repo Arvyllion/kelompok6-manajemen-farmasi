@@ -10,11 +10,7 @@ enum FlowType {
   final int value;
   final String label;
 
-  static FlowType fromValue(int value) =>
-      FlowType.values.firstWhere(
-        (type) => type.value == value,
-        orElse: () => FlowType.modification,
-      );
+  static FlowType fromValue(int value) => FlowType.values.firstWhere((type) => type.value == value, orElse: () => FlowType.modification);
 }
 
 enum ReferenceType {
@@ -25,11 +21,7 @@ enum ReferenceType {
   final int value;
   final String label;
 
-  static ReferenceType fromValue(int value) =>
-      ReferenceType.values.firstWhere(
-        (type) => type.value == value,
-        orElse: () => ReferenceType.user,
-      );
+  static ReferenceType fromValue(int value) => ReferenceType.values.firstWhere((type) => type.value == value, orElse: () => ReferenceType.user);
 }
 
 class ItemFlowModel {
@@ -51,35 +43,25 @@ class ItemFlowModel {
   final ReferenceType referenceType;
   final String referenceId;
   final FlowType flowType;
-  /// Jumlah unit yang berubah. Untuk koreksi, simpan besar selisih absolut;
-  /// arah perubahan dijelaskan pada desc (atau tambahkan field khusus nanti).
+
   final int count;
   final DateTime dateInitiated;
   final String desc;
 
-  /// Field opsional untuk melacak batch dan pelaku perubahan.
   final String? batchId;
   final String? actorUid;
 
-  factory ItemFlowModel.fromFirestore(
-    DocumentSnapshot<Map<String, dynamic>> doc,
-  ) {
+  factory ItemFlowModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? {};
     final timestamp = data['date_initiated'];
     return ItemFlowModel(
       id: doc.id,
       itemId: data['item_id'] as String? ?? '',
-      referenceType: ReferenceType.fromValue(
-        (data['reference_type'] as num?)?.toInt() ?? 0,
-      ),
+      referenceType: ReferenceType.fromValue((data['reference_type'] as num?)?.toInt() ?? 0),
       referenceId: data['reference_id'] as String? ?? '',
-      flowType: FlowType.fromValue(
-        (data['flow_type'] as num?)?.toInt() ?? 0,
-      ),
+      flowType: FlowType.fromValue((data['flow_type'] as num?)?.toInt() ?? 0),
       count: (data['count'] as num?)?.toInt() ?? 0,
-      dateInitiated: timestamp is Timestamp
-          ? timestamp.toDate()
-          : DateTime.fromMillisecondsSinceEpoch(0),
+      dateInitiated: timestamp is Timestamp ? timestamp.toDate() : DateTime.fromMillisecondsSinceEpoch(0),
       desc: data['desc'] as String? ?? '',
       batchId: data['batch_id'] as String?,
       actorUid: data['actor_uid'] as String?,

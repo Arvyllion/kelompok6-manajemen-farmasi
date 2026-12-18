@@ -18,7 +18,6 @@ import 'package:pharmadex/widgets/sort_bar.dart';
 
 enum _SupplierSortBy { name, totalPurchase, lastOrder, location }
 
-/// Daftar Pemasok – terinspirasi langsung dari frame "Daftar Supplier (PBF)" di Figma terbaru.
 class SupplierPage extends StatefulWidget {
   const SupplierPage({super.key, required this.currentUser});
 
@@ -45,9 +44,7 @@ class _SupplierPageState extends State<SupplierPage> {
   String _query = '';
   bool _hideTotalAmount = false;
   bool _exporting = false;
-  late _SupplierSortBy _sortBy = widget.currentUser.isManager
-      ? _SupplierSortBy.totalPurchase
-      : _SupplierSortBy.name;
+  late _SupplierSortBy _sortBy = widget.currentUser.isManager ? _SupplierSortBy.totalPurchase : _SupplierSortBy.name;
   late bool _ascending = !widget.currentUser.isManager;
 
   @override
@@ -74,23 +71,28 @@ class _SupplierPageState extends State<SupplierPage> {
     _itemSub = _itemService.watchItems().listen(_onItemsChanged);
   }
 
+  @override
+  void didUpdateWidget(covariant SupplierPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.currentUser.isManager && _sortBy == _SupplierSortBy.totalPurchase) {
+      _sortBy = _SupplierSortBy.name;
+      _ascending = true;
+    }
+  }
+
   void _onItemsChanged(List<ItemModel> items) {
     final activeIds = items.map((i) => i.id).toSet();
-    final removed = _batchSubs.keys
-        .where((id) => !activeIds.contains(id))
-        .toList();
+    final removed = _batchSubs.keys.where((id) => !activeIds.contains(id)).toList();
     for (final id in removed) {
       _batchSubs.remove(id)?.cancel();
       _batchesByItem.remove(id);
     }
     for (final item in items) {
       if (_batchSubs.containsKey(item.id)) continue;
-      _batchSubs[item.id] = _batchService
-          .watchBatches(item.id, includeZeroCount: true)
-          .listen((batches) {
-            if (!mounted) return;
-            setState(() => _batchesByItem[item.id] = batches);
-          });
+      _batchSubs[item.id] = _batchService.watchBatches(item.id, includeZeroCount: true).listen((batches) {
+        if (!mounted) return;
+        setState(() => _batchesByItem[item.id] = batches);
+      });
     }
   }
 
@@ -108,21 +110,13 @@ class _SupplierPageState extends State<SupplierPage> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => SupplierDetailPage(
-          supplier: s,
-          itemService: _itemService,
-          batchService: _batchService,
-          showFinancials: widget.currentUser.isManager,
-        ),
+        builder: (_) =>
+            SupplierDetailPage(supplier: s, itemService: _itemService, batchService: _batchService, showFinancials: widget.currentUser.isManager),
       ),
     );
   }
 
-  Future<void> _exportSuppliers(
-    String format,
-    List<SupplierModel> suppliers,
-    Map<String, _SupplierStats> statsMap,
-  ) async {
+  Future<void> _exportSuppliers(String format, List<SupplierModel> suppliers, Map<String, _SupplierStats> statsMap) async {
     if (_exporting) return;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _exporting = true);
@@ -140,16 +134,10 @@ class _SupplierPageState extends State<SupplierPage> {
         );
       }).toList();
       final spec = ReportExportService.buildSupplierTableSpec(exportRows);
-      await ReportExportService.exportAndShare(
-        tables: [spec],
-        format: format,
-        fileBaseName: 'laporan_pemasok_pharmadex',
-      );
+      await ReportExportService.exportAndShare(tables: [spec], format: format, fileBaseName: 'laporan_pemasok_pharmadex');
     } catch (e) {
       if (mounted) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('Gagal mengekspor laporan ($format): $e')),
-        );
+        messenger.showSnackBar(SnackBar(content: Text('Gagal mengekspor laporan ($format): $e')));
       }
     } finally {
       if (mounted) setState(() => _exporting = false);
@@ -167,15 +155,11 @@ class _SupplierPageState extends State<SupplierPage> {
         grandPurchase += b.totalPurchasePrice;
         if (b.supplierId.isEmpty) continue;
         final prev = statsMap[b.supplierId] ?? const _SupplierStats();
-        final latest =
-            prev.lastOrder == null || b.dateArrived.isAfter(prev.lastOrder!)
-            ? b.dateArrived
-            : prev.lastOrder;
+        final latest = prev.lastOrder == null || b.dateArrived.isAfter(prev.lastOrder!) ? b.dateArrived : prev.lastOrder;
         statsMap[b.supplierId] = _SupplierStats(
           totalPurchase: prev.totalPurchase + b.totalPurchasePrice,
           batchCount: prev.batchCount + 1,
-          totalShelfLifeDays:
-              prev.totalShelfLifeDays + ExpiryHelper.shelfLifeDays(b),
+          totalShelfLifeDays: prev.totalShelfLifeDays + ExpiryHelper.shelfLifeDays(b),
           lastOrder: latest,
         );
       }
@@ -184,16 +168,16 @@ class _SupplierPageState extends State<SupplierPage> {
     final kw = _query.toLowerCase();
     final filtered = _suppliers.where((s) {
       if (kw.isEmpty) return true;
-      return s.name.toLowerCase().contains(kw) ||
-          s.type.toLowerCase().contains(kw) ||
-          s.location.toLowerCase().contains(kw);
+      return s.name.toLowerCase().contains(kw) || s.type.toLowerCase().contains(kw) || s.location.toLowerCase().contains(kw);
     }).toList();
+
+    final effectiveSortBy = (!widget.currentUser.isManager && _sortBy == _SupplierSortBy.totalPurchase) ? _SupplierSortBy.name : _sortBy;
 
     filtered.sort((a, b) {
       final sa = statsMap[a.id] ?? const _SupplierStats();
       final sb = statsMap[b.id] ?? const _SupplierStats();
       int cmp;
-      switch (_sortBy) {
+      switch (effectiveSortBy) {
         case _SupplierSortBy.name:
           cmp = a.name.toLowerCase().compareTo(b.name.toLowerCase());
         case _SupplierSortBy.totalPurchase:
@@ -218,25 +202,18 @@ class _SupplierPageState extends State<SupplierPage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
-        // ── Search bar ──────────────────────────────────────────────────
-        SearchInputBar(
-          hintText: 'Cari nama, jenis, atau lokasi pemasok...',
-          onChanged: (v) => setState(() => _query = v.trim()),
-        ),
+        SearchInputBar(hintText: 'Cari nama, jenis, atau lokasi pemasok...', onChanged: (v) => setState(() => _query = v.trim())),
         const SizedBox(height: 12),
 
-        // ── Export Laporan Pemasok (Khusus Manajer) ─────────────────────
         if (widget.currentUser.isManager) ...[
           ExportReportCard(
             isExporting: _exporting,
             buttonLabelPrefix: 'Ekspor Pemasok',
-            onExportPressed: (format) =>
-                _exportSuppliers(format, filtered, statsMap),
+            onExportPressed: (format) => _exportSuppliers(format, filtered, statsMap),
           ),
           const SizedBox(height: 12),
         ],
 
-        // ── Summary KPI Cards ───────────────────────────────────────────
         if (widget.currentUser.isManager)
           Row(
             children: [
@@ -254,26 +231,16 @@ class _SupplierPageState extends State<SupplierPage> {
                             Text(
                               'TOTAL PEMBELIAN',
                               style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                  ?.copyWith(color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
                             ),
                             InkWell(
                               borderRadius: BorderRadius.circular(8),
-                              onTap: () => setState(
-                                () => _hideTotalAmount = !_hideTotalAmount,
-                              ),
+                              onTap: () => setState(() => _hideTotalAmount = !_hideTotalAmount),
                               child: Container(
                                 padding: const EdgeInsets.all(5),
-                                decoration: BoxDecoration(
-                                  color: AppColors.softBlueBg(context),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
+                                decoration: BoxDecoration(color: AppColors.softBlueBg(context), borderRadius: BorderRadius.circular(8)),
                                 child: Icon(
-                                  _hideTotalAmount
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
+                                  _hideTotalAmount ? Icons.visibility_outlined : Icons.visibility_off_outlined,
                                   size: 15,
                                   color: colorScheme.primary,
                                 ),
@@ -283,11 +250,8 @@ class _SupplierPageState extends State<SupplierPage> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          _hideTotalAmount
-                              ? 'Rp ••••••••'
-                              : formatRupiah(grandPurchase),
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
+                          _hideTotalAmount ? 'Rp ••••••••' : formatRupiah(grandPurchase),
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ],
@@ -310,23 +274,15 @@ class _SupplierPageState extends State<SupplierPage> {
                             Text(
                               'TOTAL',
                               style: Theme.of(context).textTheme.labelSmall
-                                  ?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                                  ?.copyWith(color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
                             ),
-                            const Icon(
-                              Icons.local_shipping_outlined,
-                              size: 16,
-                              color: AppColors.safe,
-                            ),
+                            const Icon(Icons.local_shipping_outlined, size: 16, color: AppColors.safe),
                           ],
                         ),
                         const SizedBox(height: 6),
                         Text(
                           '${_suppliers.length} Pemasok',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ],
@@ -342,27 +298,19 @@ class _SupplierPageState extends State<SupplierPage> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
                 children: [
-                  TintedIconBox(
-                    icon: Icons.local_shipping_outlined,
-                    color: AppColors.safe,
-                    backgroundColor: AppColors.safeBg(context),
-                  ),
+                  TintedIconBox(icon: Icons.local_shipping_outlined, color: AppColors.safe, backgroundColor: AppColors.safeBg(context)),
                   const SizedBox(width: 12),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         'PEMASOK TERDAFTAR',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
-                        ),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant, fontWeight: FontWeight.w600),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         '${_suppliers.length} Pemasok Aktif',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
                       ),
                     ],
                   ),
@@ -371,32 +319,20 @@ class _SupplierPageState extends State<SupplierPage> {
             ),
           ),
 
-        // ── 2-Selector Categorized Sort Bar ─────────────────────────────
         CategorizedSortBar<_SupplierSortBy>(
           padding: const EdgeInsets.only(top: 12, bottom: 10),
           options: [
-            if (widget.currentUser.isManager)
-              const SortOption(
-                value: _SupplierSortBy.totalPurchase,
-                label: 'Total Pembelian',
-              ),
-            const SortOption(
-              value: _SupplierSortBy.name,
-              label: 'Nama Pemasok',
-            ),
-            const SortOption(
-              value: _SupplierSortBy.lastOrder,
-              label: 'Terakhir Pesan',
-            ),
+            if (widget.currentUser.isManager) const SortOption(value: _SupplierSortBy.totalPurchase, label: 'Total Pembelian'),
+            const SortOption(value: _SupplierSortBy.name, label: 'Nama Pemasok'),
+            const SortOption(value: _SupplierSortBy.lastOrder, label: 'Terakhir Pesan'),
             const SortOption(value: _SupplierSortBy.location, label: 'Lokasi'),
           ],
-          selectedCategory: _sortBy,
+          selectedCategory: effectiveSortBy,
           ascending: _ascending,
           onCategoryChanged: (v) => setState(() => _sortBy = v),
           onDirectionChanged: (asc) => setState(() => _ascending = asc),
         ),
 
-        // ── Supplier Cards List ─────────────────────────────────────────
         if (_loading)
           const Padding(
             padding: EdgeInsets.all(32),
@@ -410,16 +346,9 @@ class _SupplierPageState extends State<SupplierPage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  Icons.local_shipping_outlined,
-                  size: 56,
-                  color: colorScheme.onSurfaceVariant,
-                ),
+                Icon(Icons.local_shipping_outlined, size: 56, color: colorScheme.onSurfaceVariant),
                 const SizedBox(height: 10),
-                Text(
-                  'Belum ada data pemasok terdaftar.',
-                  style: TextStyle(color: colorScheme.onSurfaceVariant),
-                ),
+                Text('Belum ada data pemasok terdaftar.', style: TextStyle(color: colorScheme.onSurfaceVariant)),
               ],
             ),
           )
@@ -440,41 +369,22 @@ class _SupplierPageState extends State<SupplierPage> {
                   children: [
                     Row(
                       children: [
-                        TintedIconBox(
-                          icon: Icons.local_shipping_rounded,
-                          color: fg,
-                          backgroundColor: bg,
-                        ),
+                        TintedIconBox(icon: Icons.local_shipping_rounded, color: fg, backgroundColor: bg),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                s.name.isEmpty ? '(Tanpa Nama)' : s.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15,
-                                ),
-                              ),
+                              Text(s.name.isEmpty ? '(Tanpa Nama)' : s.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                               const SizedBox(height: 2),
                               Text(
-                                [
-                                  if (s.type.isNotEmpty) s.type,
-                                  if (s.location.isNotEmpty) s.location,
-                                ].join(' • '),
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
+                                [if (s.type.isNotEmpty) s.type, if (s.location.isNotEmpty) s.location].join(' • '),
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
                               ),
                             ],
                           ),
                         ),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
+                        Icon(Icons.chevron_right_rounded, color: colorScheme.onSurfaceVariant),
                       ],
                     ),
                     const SizedBox(height: 14),
@@ -486,23 +396,12 @@ class _SupplierPageState extends State<SupplierPage> {
                             children: [
                               Text(
                                 'TERAKHIR PESAN',
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                      fontSize: 10,
-                                    ),
+                                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant, fontSize: 10),
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                stats.lastOrder == null
-                                    ? 'Belum ada'
-                                    : DateFormat(
-                                        'dd MMM yyyy',
-                                      ).format(stats.lastOrder!),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                ),
+                                stats.lastOrder == null ? 'Belum ada' : DateFormat('dd MMM yyyy').format(stats.lastOrder!),
+                                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                               ),
                             ],
                           ),
@@ -512,26 +411,15 @@ class _SupplierPageState extends State<SupplierPage> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                widget.currentUser.isManager
-                                    ? 'TOTAL PEMBELIAN'
-                                    : 'BATCH DIPASOK',
-                                style: Theme.of(context).textTheme.labelSmall
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                      fontSize: 10,
-                                    ),
+                                widget.currentUser.isManager ? 'TOTAL PEMBELIAN' : 'BATCH DIPASOK',
+                                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant, fontSize: 10),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 widget.currentUser.isManager
-                                    ? (_hideTotalAmount
-                                          ? 'Rp ••••••••'
-                                          : formatRupiah(stats.totalPurchase))
+                                    ? (_hideTotalAmount ? 'Rp ••••••••' : formatRupiah(stats.totalPurchase))
                                     : '${stats.batchCount} Batch',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14,
-                                ),
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                               ),
                             ],
                           ),
@@ -549,18 +437,12 @@ class _SupplierPageState extends State<SupplierPage> {
 }
 
 class _SupplierStats {
-  const _SupplierStats({
-    this.totalPurchase = 0,
-    this.batchCount = 0,
-    this.totalShelfLifeDays = 0,
-    this.lastOrder,
-  });
+  const _SupplierStats({this.totalPurchase = 0, this.batchCount = 0, this.totalShelfLifeDays = 0, this.lastOrder});
 
   final int totalPurchase;
   final int batchCount;
   final int totalShelfLifeDays;
   final DateTime? lastOrder;
 
-  double get avgShelfLifeDays =>
-      batchCount == 0 ? 0 : totalShelfLifeDays / batchCount;
+  double get avgShelfLifeDays => batchCount == 0 ? 0 : totalShelfLifeDays / batchCount;
 }
